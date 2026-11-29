@@ -58,7 +58,8 @@ export function TestExplorer({
             ids.filter(
               (id) =>
                 id.toLowerCase().includes(needle) ||
-                file.toLowerCase().includes(needle)
+                file.toLowerCase().includes(needle) ||
+                (tree?.descriptions?.[id] ?? '').toLowerCase().includes(needle)
             ),
           ] as const
       )
@@ -124,7 +125,7 @@ export function TestExplorer({
           <Input
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder='Buscar test o archivo…'
+            placeholder='Buscar test, archivo o descripción…'
             className='h-8 ps-8'
           />
         </div>
@@ -155,7 +156,9 @@ export function TestExplorer({
             ) : (
               'Sin selección'
             )}
-            {visibleCount > 0 ? ` · ${visibleCount} visibles` : ''}
+            {visibleCount > 0 || query.trim()
+              ? ` · ${visibleCount} visibles`
+              : ''}
           </span>
           {selected.length > 0 && (
             <Button
@@ -280,20 +283,26 @@ export function TestExplorer({
                           {ids.map((id) => (
                             <label
                               key={id}
-                              className='flex cursor-pointer items-center gap-2 px-3 py-1.5 hover:bg-muted/30'
+                              className='flex cursor-pointer items-start gap-2 px-3 py-1.5 hover:bg-muted/30'
                             >
                               <Checkbox
                                 checked={selected.includes(id)}
                                 onCheckedChange={() => onToggleTest(id)}
                                 aria-label={`Seleccionar ${id}`}
                               />
-                              <ChevronRight className='size-3 text-muted-foreground' />
-                              <span
-                                className='min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground'
-                                title={id}
-                              >
-                                {id.split('::').slice(1).join(' › ') || id}
-                              </span>
+                              <ChevronRight className='mt-0.5 size-3 shrink-0 text-muted-foreground' />
+                              <div className='min-w-0 flex-1'>
+                                <span
+                                  className='block truncate font-mono text-xs text-muted-foreground'
+                                  title={id}
+                                >
+                                  {id.split('::').slice(1).join(' › ') || id}
+                                </span>
+                                <p className='mt-0.5 whitespace-normal break-words text-xs leading-relaxed text-muted-foreground'>
+                                  {tree?.descriptions?.[id]?.trim() ||
+                                    'Sin descripción'}
+                                </p>
+                              </div>
                             </label>
                           ))}
                         </div>

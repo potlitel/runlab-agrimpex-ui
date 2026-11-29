@@ -142,6 +142,7 @@ export interface TestTree {
   files: Record<string, string[]>
   total: number
   projects: string[]
+  descriptions?: Record<string, string>
   errorFiles?: unknown
   [key: string]: unknown
 }

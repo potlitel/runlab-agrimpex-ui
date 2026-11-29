@@ -17,6 +17,14 @@ const tree: TestTree = {
     'tests/a.spec.ts': ['tests/a.spec.ts::uno', 'tests/a.spec.ts::dos'],
     'tests/b.spec.ts': ['tests/b.spec.ts::tres'],
   },
+  descriptions: {
+    'tests/a.spec.ts::uno':
+      'Describe: la carga del catálogo. Prepara: se solicita sin filtro. Verifica: el texto completo aparece bajo el título.',
+    'tests/a.spec.ts::dos':
+      'Describe: la selección de tests. Prepara: se marca un test del archivo A. Verifica: el contador de seleccionados se actualiza.',
+    'tests/b.spec.ts::tres':
+      'Describe: la búsqueda avanzada. Prepara: se consulta el término ortopedia. Verifica: el test Tres permanece visible.',
+  },
 }
 
 type Props = React.ComponentProps<typeof TestExplorer>
@@ -63,7 +71,7 @@ describe('TestExplorer', () => {
 
   it('filtra la lista existente sin perder el contenido final', () => {
     renderExplorer()
-    const search = screen.getByPlaceholderText('Buscar test o archivo…')
+    const search = screen.getByPlaceholderText('Buscar test, archivo o descripción…')
 
     fireEvent.change(search, { target: { value: 'tres' } })
     expect(screen.getByText('tres')).toBeTruthy()
@@ -72,6 +80,44 @@ describe('TestExplorer', () => {
     fireEvent.change(search, { target: { value: '' } })
     expect(screen.getByText('uno')).toBeTruthy()
     expect(screen.getByText('3 tests visibles · 2 archivos')).toBeTruthy()
+  })
+
+  it('muestra la descripción completa con y sin filtro', () => {
+    renderExplorer()
+    const description = tree.descriptions?.['tests/a.spec.ts::dos']
+    expect(description).toBeTruthy()
+    expect(screen.getByText(description as string)).toBeTruthy()
+
+    const search = screen.getByPlaceholderText('Buscar test, archivo o descripción…')
+    fireEvent.change(search, { target: { value: 'tres' } })
+    expect(
+      screen.getByText(tree.descriptions?.['tests/b.spec.ts::tres'] as string),
+    ).toBeTruthy()
+    expect(screen.queryByText(description as string)).toBeNull()
+  })
+
+  it('busca por descripción y actualiza el contador de visibles', () => {
+    renderExplorer()
+    const search = screen.getByPlaceholderText(
+      'Buscar test, archivo o descripción…',
+    )
+
+    fireEvent.change(search, { target: { value: 'ortopedia' } })
+    expect(screen.getByText('tres')).toBeTruthy()
+    expect(screen.queryByText('uno')).toBeNull()
+    expect(screen.getByText(/1 visibles/)).toBeTruthy()
+
+    fireEvent.change(search, { target: { value: 'no-existe' } })
+    expect(
+      screen.getByText('No hay tests para mostrar con el estado actual.'),
+    ).toBeTruthy()
+    expect(screen.getByText(/0 visibles/)).toBeTruthy()
+  })
+
+  it('muestra «Sin descripción» cuando el catálogo no trae el texto', () => {
+    renderExplorer({ tree: { ...tree, descriptions: {} } })
+    expect(screen.getAllByText('Sin descripción')).toHaveLength(3)
+    expect(screen.getByText('tres')).toBeTruthy()
   })
 
   it('muestra el total y el contador de selección en su valor final', () => {

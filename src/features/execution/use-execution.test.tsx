@@ -30,7 +30,7 @@ vi.mock('@/hooks/use-socket', () => ({
 
 vi.mock('@/lib/api', () => ({
   testsApi: {
-    cached: vi.fn().mockResolvedValue({ files: {}, total: 0, projects: [] }),
+    cached: vi.fn().mockResolvedValue({ files: {}, total: 0, projects: [], descriptions: {} }),
     status: vi.fn().mockResolvedValue({ running: false }),
     run: vi.fn().mockResolvedValue({ message: 'Ejecución iniciada' }),
     abort: vi.fn().mockResolvedValue({}),
