@@ -114,7 +114,11 @@ function toEvidenceItem(
     kind: attachmentKind(attachment),
     source: 'report' as const,
     ...(reportId ? { reportId } : {}),
-    testId: result.id,
+    testId: result.baseId ?? result.id,
+    ...(result.project ? { project: result.project } : {}),
+    ...(typeof attachment.project === 'string'
+      ? { project: attachment.project }
+      : {}),
     status: normalizeEvidenceStatus(result.status),
     evidenceSource: normalizeCaptureOrigin(attachment.evidenceSource),
     captureName,

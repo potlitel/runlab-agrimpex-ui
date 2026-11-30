@@ -20,6 +20,8 @@ import {
   type ExecutionProgress,
   type ExecutionTestResult,
   type RunOptions,
+  baseResultId,
+  resultKey,
 } from './execution-state'
 import { useExecutionStore } from './execution-store'
 
@@ -114,7 +116,7 @@ export function useExecution() {
       useDocker,
       params,
     }: RunOptions) =>
-      testsApi.run(testIds, project, grep, workers, {
+      testsApi.run(testIds, project ?? '', grep, workers, {
         ...(profileName ? { profileName } : {}),
         ...(envFile ? { envFile } : {}),
         ...(useDocker ? { useDocker: true } : {}),
@@ -147,8 +149,11 @@ export function useExecution() {
         const report = await reportsApi.get(reportId)
         const next: Record<string, ExecutionTestResult> = {}
         for (const test of report.tests ?? []) {
-          next[test.id] = {
-            id: test.id,
+          const key = resultKey(test.id, test.project)
+          next[key] = {
+            id: key,
+            baseId: baseResultId(test.id, test.project),
+            ...(test.project ? { project: test.project } : {}),
             status: test.status,
             duration: test.duration,
             output: test.output,
@@ -221,6 +226,10 @@ export function useExecution() {
         appendLog('system', `Ejecución iniciada (${event.total} tests)`)
       },
       preparing: (event) => appendLog('info', event.message),
+      warning: (event) => {
+        appendLog('warning', event.message)
+        toast.warning(event.message)
+      },
       prepareFailed: (event) => {
         setEventRunning(false)
         queryClient.setQueryData(['tests', activeProfileId, 'status'], { running: false })
@@ -281,16 +290,24 @@ export function useExecution() {
 
     const unsubscribeTest = onTest({
       started: (event) => {
-        appendLog('test', `▶ ${event.id}`)
+        const key = resultKey(event.id, event.project)
+        appendLog('test', `▶ ${key}`)
         update((prev) => ({
           ...prev,
           results: {
             ...prev.results,
-            [event.id]: { ...prev.results[event.id], id: event.id, status: 'running' },
+            [key]: {
+              ...prev.results[key],
+              id: key,
+              baseId: event.id,
+              ...(event.project ? { project: event.project } : {}),
+              status: 'running',
+            },
           },
         }))
       },
       completed: (event) => {
+        const key = resultKey(event.id, event.project)
         const suffix =
           event.duration !== undefined ? ` (${event.duration.toFixed(2)}s)` : ''
         appendLog(
@@ -299,17 +316,25 @@ export function useExecution() {
             : event.status === 'failed'
               ? 'error'
               : 'info',
-          `${event.id} · ${event.status}${suffix}`
+          `${key} · ${event.status}${suffix}`
         )
         update((prev) => ({
           ...prev,
           results: {
             ...prev.results,
-            [event.id]: { ...prev.results[event.id], ...event },
+            [key]: {
+              ...prev.results[key],
+              ...event,
+              id: key,
+              baseId: event.id,
+            },
           },
         }))
       },
-      output: (event) => appendLog('output', `${event.id}: ${event.line}`),
+      output: (event) => {
+        const key = resultKey(event.id, event.project)
+        appendLog('output', `${key}: ${event.line}`)
+      },
     })
 
     const unsubscribeProgress = onProgress((event) =>
@@ -370,8 +395,8 @@ export function useExecution() {
     clearSelection: () => setSelected([]),
     clearLogs: () => update((prev) => ({ ...prev, logs: [] })),
     run: (options: RunOptions) => {
-      if (!options.testIds.length) {
-        toast.error('Selecciona al menos un test')
+      if (!options.project || !options.project.trim()) {
+        toast.error('Selecciona un proyecto de Playwright antes de ejecutar')
         return
       }
       useExecutionStore.getState().patchRun(activeProfileId ?? 'none', (current) =>

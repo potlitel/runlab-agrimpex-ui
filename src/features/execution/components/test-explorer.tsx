@@ -1,4 +1,11 @@
-import { useMemo, useState } from 'react'
+import {
+  startTransition,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import type { TestTree } from '@/types/contract'
 import {
   ChevronRight,
@@ -6,6 +13,7 @@ import {
   FileCode2,
   FolderOpen,
   Info,
+  LoaderCircle,
   RefreshCw,
   Search,
 } from 'lucide-react'
@@ -20,6 +28,22 @@ import { ScrollArea } from '@/components/ui/scroll-area'
 import { AnimatedNumber } from '@/components/motion/animated-number'
 import { TestFileDialog } from './test-file-dialog'
 
+const INITIAL_VISIBLE = 150
+const VISIBLE_STEP = 150
+
+type FileGroup = readonly [file: string, ids: string[]]
+
+function takeFiles(files: FileGroup[], limit: number): FileGroup[] {
+  const result: FileGroup[] = []
+  let count = 0
+  for (const [file, ids] of files) {
+    if (count >= limit) break
+    result.push([file, ids])
+    count += ids.length
+  }
+  return result
+}
+
 type TestExplorerProps = {
   tree?: TestTree
   loading: boolean
@@ -30,6 +54,7 @@ type TestExplorerProps = {
   onClear: () => void
   onRefresh: () => void
   projectConfigured?: boolean
+  collecting?: boolean
 }
 
 export function TestExplorer({
@@ -42,6 +67,7 @@ export function TestExplorer({
   onClear,
   onRefresh,
   projectConfigured = true,
+  collecting = false,
 }: TestExplorerProps) {
   const [query, setQuery] = useState('')
   const [fileToView, setFileToView] = useState<string | null>(null)
@@ -67,6 +93,7 @@ export function TestExplorer({
   }, [tree, query])
 
   const visibleCount = files.reduce((total, [, ids]) => total + ids.length, 0)
+  const selectedSet = useMemo(() => new Set(selected), [selected])
 
   return (
     <Card className='flex min-h-0 flex-col'>
@@ -196,20 +223,31 @@ export function TestExplorer({
               )}
             </m.div>
           ) : files.length === 0 ? (
-            <m.div
-              key='empty'
-              variants={fadeIn}
-              initial='hidden'
-              animate='show'
-              exit='exit'
-              className='space-y-3 p-6 text-sm text-muted-foreground'
-            >
-              <p>
-                {loading
-                  ? 'Cargando catálogo de tests…'
-                  : 'No hay tests para mostrar con el estado actual.'}
-              </p>
-              {!loading && (
+            loading ? (
+              <m.div
+                key='loading'
+                variants={fadeIn}
+                initial='hidden'
+                animate='show'
+                exit='exit'
+              >
+                <CatalogLoading
+                  collecting={collecting}
+                  project={
+                    tree?.projects?.length === 1 ? tree.projects[0] : null
+                  }
+                />
+              </m.div>
+            ) : (
+              <m.div
+                key='empty'
+                variants={fadeIn}
+                initial='hidden'
+                animate='show'
+                exit='exit'
+                className='space-y-3 p-6 text-sm text-muted-foreground'
+              >
+                <p>No hay tests para mostrar con el estado actual.</p>
                 <ul className='list-disc space-y-1 ps-5'>
                   <li>
                     Actualiza el catálogo para recolectar specs desde el
@@ -224,8 +262,8 @@ export function TestExplorer({
                     Playwright en Ajustes.
                   </li>
                 </ul>
-              )}
-            </m.div>
+              </m.div>
+            )
           ) : (
             <m.div
               key='content'
@@ -234,88 +272,27 @@ export function TestExplorer({
               animate='show'
               exit='exit'
             >
-              <ScrollArea className='h-[420px]'>
-                <div className='space-y-3 p-4'>
-                  {files.map(([file, ids]) => {
-                    const allSelected = ids.every((id) => selected.includes(id))
-                    const someSelected =
-                      !allSelected && ids.some((id) => selected.includes(id))
-                    return (
-                      <div key={file} className='rounded-lg border'>
-                        <div className='flex items-center gap-2 border-b bg-muted/40 px-3 py-2'>
-                          <Checkbox
-                            checked={
-                              allSelected
-                                ? true
-                                : someSelected
-                                  ? 'indeterminate'
-                                  : false
-                            }
-                            onCheckedChange={(checked) =>
-                              onToggleFile(ids, checked === true)
-                            }
-                            aria-label={`Seleccionar archivo ${file}`}
-                          />
-                          <FileCode2 className='size-4 text-muted-foreground' />
-                          <div className='min-w-0 flex-1'>
-                            <span
-                              className='block truncate font-mono text-xs'
-                              title={file}
-                            >
-                              {file}
-                            </span>
-                          </div>
-                          <span className='text-xs text-muted-foreground'>
-                            {ids.length}
-                          </span>
-                          <Button
-                            type='button'
-                            size='sm'
-                            variant='ghost'
-                            className='h-7 gap-1 px-2 text-xs'
-                            onClick={() => setFileToView(file)}
-                            aria-label={`Ver contenido de ${file}`}
-                          >
-                            <Eye className='size-3.5' />
-                            Ver
-                          </Button>
-                        </div>
-                        <div className='divide-y'>
-                          {ids.map((id) => (
-                            <label
-                              key={id}
-                              className='flex cursor-pointer items-start gap-2 px-3 py-1.5 hover:bg-muted/30'
-                            >
-                              <Checkbox
-                                checked={selected.includes(id)}
-                                onCheckedChange={() => onToggleTest(id)}
-                                aria-label={`Seleccionar ${id}`}
-                              />
-                              <ChevronRight className='mt-0.5 size-3 shrink-0 text-muted-foreground' />
-                              <div className='min-w-0 flex-1'>
-                                <span
-                                  className='block truncate font-mono text-xs text-muted-foreground'
-                                  title={id}
-                                >
-                                  {id.split('::').slice(1).join(' › ') || id}
-                                </span>
-                                <p className='mt-0.5 text-xs leading-relaxed break-words whitespace-normal text-muted-foreground'>
-                                  {tree?.descriptions?.[id]?.trim() ||
-                                    'Sin descripción'}
-                                </p>
-                              </div>
-                            </label>
-                          ))}
-                        </div>
-                      </div>
-                    )
-                  })}
-                </div>
-              </ScrollArea>
+              {loading ? (
+                <div
+                  className='catalog-progress h-0.5 rounded-full bg-muted'
+                  aria-hidden='true'
+                />
+              ) : null}
+              <CatalogList
+                key={`${query}|${visibleCount}|${tree?.total ?? 0}`}
+                files={files}
+                total={visibleCount}
+                descriptions={tree?.descriptions}
+                selectedSet={selectedSet}
+                onToggleTest={onToggleTest}
+                onToggleFile={onToggleFile}
+                onViewFile={setFileToView}
+              />
               {visibleCount > 0 && (
                 <p className='border-t px-4 py-2 text-xs text-muted-foreground'>
                   {visibleCount} tests visibles ·{' '}
                   {Object.keys(tree?.files ?? {}).length} archivos
+                  {collecting ? ' · Actualizando…' : ''}
                 </p>
               )}
             </m.div>
@@ -329,5 +306,192 @@ export function TestExplorer({
         }}
       />
     </Card>
+  )
+}
+
+function CatalogLoading({
+  collecting,
+  project,
+}: {
+  collecting: boolean
+  project?: string | null
+}) {
+  return (
+    <div role='status' aria-live='polite' className='space-y-3 p-6'>
+      <div className='flex items-center gap-2 text-sm text-muted-foreground'>
+        <LoaderCircle className='size-4 animate-spin' aria-hidden='true' />
+        <span>
+          {collecting
+            ? 'Recolectando specs del proyecto…'
+            : 'Cargando catálogo de tests…'}
+        </span>
+      </div>
+      <p className='text-xs text-muted-foreground'>
+        {project ? `Proyecto resuelto: ${project}. ` : 'Resolviendo proyecto… '}
+        Leyendo archivos y descripciones. En proyectos grandes puede tardar unos
+        segundos; el resto de la interfaz sigue disponible.
+        {project ? ' La corrida se limitará a este proyecto.' : ''}
+      </p>
+      <div
+        className='catalog-progress h-1 overflow-hidden rounded-full bg-muted'
+        aria-hidden='true'
+      />
+      <div className='space-y-2 pt-1' aria-hidden='true'>
+        {Array.from({ length: 5 }, (_, index) => (
+          <div
+            key={index}
+            className='catalog-skeleton h-10 rounded-md border bg-muted/40'
+            style={{ '--row-index': index } as React.CSSProperties}
+          />
+        ))}
+      </div>
+    </div>
+  )
+}
+
+type CatalogListProps = {
+  files: FileGroup[]
+  total: number
+  descriptions?: Record<string, string>
+  selectedSet: Set<string>
+  onToggleTest: (id: string) => void
+  onToggleFile: (ids: string[], checked: boolean) => void
+  onViewFile: (file: string) => void
+}
+
+/**
+ * Renderiza el catálogo por lotes: el primer lote aparece de inmediato y los
+ * siguientes se montan en una transición de baja prioridad al hacer scroll.
+ */
+function CatalogList({
+  files,
+  total,
+  descriptions,
+  selectedSet,
+  onToggleTest,
+  onToggleFile,
+  onViewFile,
+}: CatalogListProps) {
+  const [limit, setLimit] = useState(INITIAL_VISIBLE)
+  const sentinelRef = useRef<HTMLDivElement>(null)
+  const visibleFiles = useMemo(() => takeFiles(files, limit), [files, limit])
+  const renderedCount = visibleFiles.reduce(
+    (count, [, ids]) => count + ids.length,
+    0
+  )
+  const hasMore = total > renderedCount
+
+  const loadMore = useCallback(() => {
+    if (!hasMore) return
+    startTransition(() => setLimit((current) => current + VISIBLE_STEP))
+  }, [hasMore])
+
+  useEffect(() => {
+    const sentinel = sentinelRef.current
+    if (!sentinel || !hasMore || typeof IntersectionObserver === 'undefined') {
+      return
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) loadMore()
+      },
+      { rootMargin: '200px' }
+    )
+    observer.observe(sentinel)
+    return () => observer.disconnect()
+  }, [hasMore, loadMore])
+
+  return (
+    <ScrollArea className='h-[420px]'>
+      <div className='space-y-3 p-4'>
+        {visibleFiles.map(([file, ids]) => {
+          const allSelected = ids.every((id) => selectedSet.has(id))
+          const someSelected =
+            !allSelected && ids.some((id) => selectedSet.has(id))
+          return (
+            <div key={file} className='rounded-lg border'>
+              <div className='sticky top-0 z-10 flex items-center gap-2 border-b bg-muted/95 px-3 py-2 backdrop-blur-sm'>
+                <Checkbox
+                  checked={
+                    allSelected ? true : someSelected ? 'indeterminate' : false
+                  }
+                  onCheckedChange={(checked) =>
+                    onToggleFile(ids, checked === true)
+                  }
+                  aria-label={`Seleccionar archivo ${file}`}
+                />
+                <FileCode2 className='size-4 text-muted-foreground' />
+                <div className='min-w-0 flex-1'>
+                  <span
+                    className='block truncate font-mono text-xs'
+                    title={file}
+                  >
+                    {file}
+                  </span>
+                </div>
+                <span className='text-xs text-muted-foreground'>
+                  {ids.length}
+                </span>
+                <Button
+                  type='button'
+                  size='sm'
+                  variant='ghost'
+                  className='h-7 gap-1 px-2 text-xs'
+                  onClick={() => onViewFile(file)}
+                  aria-label={`Ver contenido de ${file}`}
+                >
+                  <Eye className='size-3.5' />
+                  Ver
+                </Button>
+              </div>
+              <div className='divide-y'>
+                {ids.map((id, index) => (
+                  <label
+                    key={id}
+                    className='test-row flex cursor-pointer items-start gap-2 px-3 py-1.5 hover:bg-muted/30'
+                    style={
+                      {
+                        '--row-index': Math.min(index, 24),
+                      } as React.CSSProperties
+                    }
+                  >
+                    <Checkbox
+                      checked={selectedSet.has(id)}
+                      onCheckedChange={() => onToggleTest(id)}
+                      aria-label={`Seleccionar ${id}`}
+                    />
+                    <ChevronRight className='mt-0.5 size-3 shrink-0 text-muted-foreground' />
+                    <div className='min-w-0 flex-1'>
+                      <span
+                        className='block truncate font-mono text-xs text-muted-foreground'
+                        title={id}
+                      >
+                        {id.split('::').slice(1).join(' › ') || id}
+                      </span>
+                      <p className='mt-0.5 text-xs leading-relaxed break-words whitespace-normal text-muted-foreground'>
+                        {descriptions?.[id]?.trim() || 'Sin descripción'}
+                      </p>
+                    </div>
+                  </label>
+                ))}
+              </div>
+            </div>
+          )
+        })}
+        {hasMore ? (
+          <div
+            ref={sentinelRef}
+            className='flex items-center justify-center gap-2 py-3'
+          >
+            <span className='text-xs text-muted-foreground'>
+              Mostrando {renderedCount} de {total}
+            </span>
+            <Button size='sm' variant='outline' onClick={loadMore}>
+              Mostrar más
+            </Button>
+          </div>
+        ) : null}
+      </div>
+    </ScrollArea>
   )
 }

@@ -17,6 +17,7 @@ import type {
   ExecutionPreparingPayload,
   ExecutionPrepareFailedPayload,
   ExecutionStartedPayload,
+  ExecutionWarningPayload,
   ProfilesStatusPayload,
   ProgressPayload,
   ScheduleLogPayload,
@@ -70,12 +71,14 @@ export function useSocket(profileId?: string | null) {
       aborted?: Handler<ExecutionAbortedPayload>
       preparing?: Handler<ExecutionPreparingPayload>
       prepareFailed?: Handler<ExecutionPrepareFailedPayload>
+      warning?: Handler<ExecutionWarningPayload>
     }) => {
       const unsubs: Array<() => void> = []
       if (handlers.started) unsubs.push(subscribe('execution:started', handlers.started))
       if (handlers.completed) unsubs.push(subscribe('execution:completed', handlers.completed))
       if (handlers.aborted) unsubs.push(subscribe('execution:aborted', handlers.aborted))
       if (handlers.preparing) unsubs.push(subscribe('execution:preparing', handlers.preparing))
+      if (handlers.warning) unsubs.push(subscribe('execution:warning', handlers.warning))
       if (handlers.prepareFailed)
         unsubs.push(subscribe('execution:prepare-failed', handlers.prepareFailed))
       return () => unsubs.forEach((u) => u())

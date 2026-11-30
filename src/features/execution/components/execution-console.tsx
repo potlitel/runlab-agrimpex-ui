@@ -41,6 +41,7 @@ const MILESTONES = [25, 50, 75, 100] as const
 
 const logTone: Record<ExecutionLogEntry['kind'], string> = {
   info: 'text-zinc-400',
+  warning: 'text-amber-400',
   error: 'text-rose-400',
   success: 'text-emerald-400',
   test: 'text-zinc-100',

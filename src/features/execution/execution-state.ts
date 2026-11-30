@@ -1,6 +1,23 @@
 import type { ReportSummary } from '@/types/contract'
 
-export type ExecutionLogKind = 'info' | 'error' | 'success' | 'test' | 'output' | 'system'
+export type ExecutionLogKind = 'info' | 'warning' | 'error' | 'success' | 'test' | 'output' | 'system'
+
+/** Clave de resultado por test + proyecto; conserva el id base sin duplicar sufijos. */
+export function resultKey(id: string, project?: string | null): string {
+  if (!project) return id
+  const suffix = ` [${project}]`
+  return id.endsWith(suffix) ? id : `${id}${suffix}`
+}
+
+/** Id base sin el sufijo ` [proyecto]`, para comparar con la selección. */
+export function baseResultId(id: string, project?: string | null): string {
+  if (project) {
+    const suffix = ` [${project}]`
+    return id.endsWith(suffix) ? id.slice(0, -suffix.length) : id
+  }
+  const match = id.match(/^(.*) \[[^\]]+\]$/)
+  return match ? match[1] : id
+}
 
 export interface ExecutionLogEntry {
   id: string
@@ -10,7 +27,11 @@ export interface ExecutionLogEntry {
 }
 
 export interface ExecutionTestResult {
+  /** Clave única: id base + ` [proyecto]`. */
   id: string
+  /** Id original del catálogo/reporte, sin sufijo de proyecto. */
+  baseId?: string
+  project?: string | null
   status: string
   duration?: number
   output?: string

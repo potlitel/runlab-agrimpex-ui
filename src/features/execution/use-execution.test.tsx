@@ -46,7 +46,7 @@ vi.mock('@/lib/api', () => ({
 }))
 
 vi.mock('sonner', () => ({
-  toast: { success: vi.fn(), error: vi.fn() },
+  toast: { success: vi.fn(), warning: vi.fn(), error: vi.fn() },
 }))
 
 vi.mock('@/stores/profileStore', () => ({
@@ -113,6 +113,67 @@ describe('useExecution: estado de la corrida compartido', () => {
     await waitFor(() => expect(result.current.reportId).toBe('report-2'))
     expect(result.current.reportTimestamp).toBe('2026-11-23T10:02:00.000Z')
     expect(result.current.lastRunOptions?.project).toBe('chromium')
+  })
+
+  it('guarda resultados por `${id} [${project}]` y conserva el id base', async () => {
+    const { useExecution } = await import('./use-execution')
+    const { result } = renderHook(() => useExecution(), { wrapper: makeWrapper() })
+
+    act(() => {
+      captured.test.completed({
+        profileId: 'profile-1',
+        id: 'tests/a.spec.ts::uno',
+        project: 'firefox',
+        status: 'passed',
+        duration: 0.1,
+      })
+      captured.test.completed({
+        profileId: 'profile-1',
+        id: 'tests/a.spec.ts::uno',
+        project: 'webkit',
+        status: 'failed',
+        duration: 0.2,
+      })
+    })
+
+    await waitFor(() => expect(Object.keys(result.current.results)).toHaveLength(2))
+    expect(Object.keys(result.current.results)).toEqual(
+      expect.arrayContaining([
+        'tests/a.spec.ts::uno [firefox]',
+        'tests/a.spec.ts::uno [webkit]',
+      ])
+    )
+    expect(result.current.results['tests/a.spec.ts::uno [firefox]']?.baseId).toBe(
+      'tests/a.spec.ts::uno'
+    )
+    expect(result.current.results['tests/a.spec.ts::uno [webkit]']?.baseId).toBe(
+      'tests/a.spec.ts::uno'
+    )
+  })
+
+  it('muestra el aviso de evidencias descartadas', async () => {
+    const { useExecution } = await import('./use-execution')
+    const { toast } = await import('sonner')
+    const { result } = renderHook(() => useExecution(), { wrapper: makeWrapper() })
+
+    act(() => {
+      captured.execution.warning({
+        profileId: 'profile-1',
+        message: 'Se descartaron 2 archivo(s) de evidencia por el límite de tamaño.',
+        discarded: [{ path: 'a.png', reason: 'excede 10 MB por archivo' }],
+      })
+    })
+
+    expect(toast.warning).toHaveBeenCalledWith(
+      'Se descartaron 2 archivo(s) de evidencia por el límite de tamaño.'
+    )
+    await waitFor(() =>
+      expect(
+        result.current.logs.some(
+          (log) => log.kind === 'warning' && log.text.includes('Se descartaron 2 archivo(s)')
+        )
+      ).toBe(true)
+    )
   })
 
   it('aísla la corrida de cada perfil en el store', () => {

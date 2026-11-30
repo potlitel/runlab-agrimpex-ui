@@ -87,15 +87,38 @@ export function RunControls({
         : (savedNames[0] ?? '')
       : ''
 
+  const projects = tree?.projects ?? []
+  // Un único project es default; con varios, la elección es obligatoria.
   const projectValue =
-    project ?? (tree?.projects.length === 1 ? tree.projects[0] : '')
+    project && projects.includes(project)
+      ? project
+      : projects.length === 1
+        ? projects[0]
+        : ''
+
+  const environmentLabel =
+    envSource === 'file'
+      ? resolvedEnvFile || 'Archivo .env del proyecto'
+      : envSource === 'saved'
+        ? resolvedProfileName || 'Entorno guardado'
+        : 'Por defecto del proyecto'
+  // Con un único `--project`, el resto del catálogo no forma parte de la corrida.
+  const excludedProjects = projects.filter((name) => name !== projectValue)
+  const notExecutedLabel = projectValue
+    ? excludedProjects.length
+      ? excludedProjects.join(', ')
+      : 'Ninguno'
+    : projects.length
+      ? projects.join(', ')
+      : 'Ningún proyecto ejecutable'
 
   function handleSubmit(event: React.FormEvent) {
     event.preventDefault()
+    if (!projectValue) return
     const params = parseParams(paramsText)
     onRun({
       testIds: selected,
-      project: projectValue || undefined,
+      project: projectValue,
       grep: grep.trim() || undefined,
       workers: workers.trim() || undefined,
       profileName: resolvedProfileName || undefined,
@@ -118,24 +141,39 @@ export function RunControls({
           <div className='grid gap-3 sm:grid-cols-2'>
             <div className='space-y-1.5'>
               <Label htmlFor='run-project'>Proyecto</Label>
-              <Select
-                value={projectValue || '__all__'}
-                onValueChange={(value) =>
-                  setProject(value === '__all__' ? null : value)
-                }
-              >
-                <SelectTrigger id='run-project' className='w-full'>
-                  <SelectValue placeholder='Todos los proyectos' />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value='__all__'>Todos los proyectos</SelectItem>
-                  {(tree?.projects ?? []).map((name) => (
-                    <SelectItem key={name} value={name}>
-                      {name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              {projects.length > 1 ? (
+                <Select
+                  value={projectValue || undefined}
+                  onValueChange={(value) => setProject(value)}
+                >
+                  <SelectTrigger
+                    id='run-project'
+                    className='w-full'
+                    aria-required='true'
+                  >
+                    <SelectValue placeholder='Selecciona un proyecto' />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {projects.map((name) => (
+                      <SelectItem key={name} value={name}>
+                        {name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              ) : (
+                <p
+                  id='run-project'
+                  className='min-h-9 rounded-md border bg-muted/20 px-3 py-2 text-sm font-medium'
+                >
+                  {projectValue || 'Sin proyectos en el catálogo'}
+                </p>
+              )}
+              {projects.length > 1 && !projectValue ? (
+                <p className='text-xs text-destructive'>
+                  Selecciona un proyecto para ejecutar.
+                </p>
+              ) : null}
             </div>
             <div className='space-y-1.5'>
               <Label htmlFor='run-workers'>Workers</Label>
@@ -281,10 +319,38 @@ export function RunControls({
             </p>
           </div>
 
+          <div className='rounded-md border p-3 text-sm' data-testid='run-scope'>
+            <p className='font-medium'>Alcance de la corrida</p>
+            <dl className='mt-2 grid gap-1 text-xs text-muted-foreground sm:grid-cols-2'>
+              <div>
+                <dt className='inline font-medium text-foreground'>Proyecto elegido: </dt>
+                <dd className='inline'>
+                  {projectValue || 'Ninguno; no se ejecuta ningún proyecto'}
+                </dd>
+              </div>
+              <div>
+                <dt className='inline font-medium text-foreground'>No se ejecutan: </dt>
+                <dd className='inline'>{notExecutedLabel}</dd>
+              </div>
+              <div>
+                <dt className='inline font-medium text-foreground'>Tests seleccionados: </dt>
+                <dd className='inline'>{selected.length}</dd>
+              </div>
+              <div>
+                <dt className='inline font-medium text-foreground'>Entorno: </dt>
+                <dd className='inline'>{environmentLabel}</dd>
+              </div>
+              <div>
+                <dt className='inline font-medium text-foreground'>Docker: </dt>
+                <dd className='inline'>{useDocker ? 'Sí' : 'No'}</dd>
+              </div>
+            </dl>
+          </div>
+
           <Separator />
 
           <div className='flex items-center gap-2'>
-            <Button type='submit' disabled={selected.length === 0 || running}>
+            <Button type='submit' disabled={!projectValue || running}>
               <Play className='size-4' />
               <AnimatePresence mode='wait' initial={false}>
                 <m.span
@@ -337,7 +403,7 @@ export function RunControls({
                 exit='exit'
                 className='text-xs text-muted-foreground'
               >
-                Selecciona al menos un test en el catálogo.
+                Sin selección se ejecutarán todos los tests del proyecto.
               </m.p>
             )}
           </AnimatePresence>

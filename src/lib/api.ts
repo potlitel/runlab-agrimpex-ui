@@ -127,14 +127,15 @@ export const testsApi = {
   cached: () => get<TestTree>('/tests/cached'),
   run: (
     testIds: string[],
-    project?: string,
+    project: string,
     grep?: string,
     workers?: number | string,
     extra?: Partial<TestRunRequest>
   ) =>
     post<TestRunResponse>('/tests/run', {
       testIds,
-      ...(project ? { project } : {}),
+      // El proyecto siempre va explícito; la API lo valida antes de ejecutar.
+      project,
       ...(grep ? { grep } : {}),
       ...(workers !== undefined ? { workers } : {}),
       ...(extra ?? {}),

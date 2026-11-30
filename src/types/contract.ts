@@ -204,6 +204,8 @@ export type EvidenceCaptureOrigin = 'capture' | 'failure-artifact'
 
 /** Metadatos de trazabilidad compartidos por adjuntos e ítems de galería. */
 export interface EvidenceMetadata {
+  /** Proyecto de Playwright asociado a la evidencia. */
+  project?: string | null
   status?: EvidenceTestStatus | null
   evidenceSource?: EvidenceCaptureOrigin | null
   captureName?: string | null
@@ -416,6 +418,9 @@ export interface Schedule {
   testIds?: string[]
   repeat?: number
   useDocker?: boolean
+  project?: string
+  grep?: string
+  workers?: number | string
   params?: Record<string, string>
   paramsByTest?: Record<string, Record<string, string>>
   lastRun?: string | null
@@ -661,6 +666,8 @@ export interface SocketProfilePayload {
 
 export interface ExecutionStartedPayload extends SocketProfilePayload {
   total: number
+  /** Proyecto de Playwright efectivo en la corrida. */
+  project?: string | null
 }
 
 export interface ExecutionCompletedPayload extends SocketProfilePayload {
@@ -685,12 +692,16 @@ export interface ExecutionPrepareFailedPayload extends SocketProfilePayload {
 
 export interface TestStartedPayload extends SocketProfilePayload {
   id: string
+  /** Proyecto de Playwright; el `id` permanece sin sufijo. */
+  project?: string | null
   index?: number
   total?: number
 }
 
 export interface TestCompletedPayload extends SocketProfilePayload {
   id: string
+  /** Proyecto de Playwright; el `id` permanece sin sufijo. */
+  project?: string | null
   status: string
   duration?: number
   output?: string
@@ -700,7 +711,14 @@ export interface TestCompletedPayload extends SocketProfilePayload {
 
 export interface TestOutputPayload extends SocketProfilePayload {
   id: string
+  /** Proyecto de Playwright; el `id` permanece sin sufijo. */
+  project?: string | null
   line: string
+}
+
+export interface ExecutionWarningPayload extends SocketProfilePayload {
+  message: string
+  discarded?: Array<{ path?: string; reason?: string }>
 }
 
 export interface ProgressPayload extends SocketProfilePayload {

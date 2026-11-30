@@ -23,7 +23,7 @@ vi.mock('@/stores/profileStore', () => ({
   ) => selector({ activeProfileId: 'profile-1' }),
 }))
 
-const tree: TestTree = { total: 2, projects: [], files: {} }
+const tree: TestTree = { total: 2, projects: ['chromium'], files: {} }
 
 type Props = React.ComponentProps<typeof RunControls>
 
@@ -97,10 +97,62 @@ describe('RunControls', () => {
     expect(screen.queryByText('Paso 1 de 5')).toBeNull()
   })
 
+  it('usa el único proyecto del catálogo y lo envía en onRun', () => {
+    const onRun = vi.fn()
+    renderControls({
+      tree: { total: 1, projects: ['chromium'], files: {} },
+      selected: ['tests/a.spec.ts::uno'],
+      onRun,
+    })
+
+    expect(screen.queryByText('Todos los proyectos')).toBeNull()
+    expect(screen.getAllByText('chromium').length).toBeGreaterThan(0)
+
+    const run = screen.getByRole('button', { name: 'Ejecutar 1 test' })
+    expect(run.hasAttribute('disabled')).toBe(false)
+    fireEvent.click(run)
+    expect(onRun).toHaveBeenCalledOnce()
+    expect(onRun.mock.calls[0][0]).toMatchObject({
+      testIds: ['tests/a.spec.ts::uno'],
+      project: 'chromium',
+    })
+  })
+
+  it('con varios projects exige elegir uno antes de ejecutar', () => {
+    renderControls({
+      tree: { total: 1, projects: ['chromium', 'firefox', 'webkit'], files: {} },
+      selected: ['tests/a.spec.ts::uno'],
+    })
+
+    expect(screen.queryByText('Todos los proyectos')).toBeNull()
+    expect(screen.getByText('Selecciona un proyecto para ejecutar.')).toBeTruthy()
+    expect(
+      screen.getByRole('button', { name: 'Ejecutar 1 test' }).hasAttribute('disabled')
+    ).toBe(true)
+    expect(screen.getByTestId('run-scope').textContent).toContain(
+      'No se ejecutan: chromium, firefox, webkit'
+    )
+  })
+
+  it('muestra el alcance de la corrida: proyecto, tests, entorno y Docker', () => {
+    renderControls({
+      tree: { total: 2, projects: ['chromium'], files: {} },
+      selected: ['tests/a.spec.ts::uno', 'tests/a.spec.ts::dos'],
+    })
+
+    const scope = screen.getByTestId('run-scope').textContent ?? ''
+    expect(scope).toContain('Proyecto elegido: chromium')
+    expect(scope).toContain('No se ejecutan: Ninguno')
+    expect(scope).not.toContain('Sin definir')
+    expect(scope).toContain('Tests seleccionados: 2')
+    expect(scope).toContain('Entorno: Por defecto del proyecto')
+    expect(scope).toContain('Docker: No')
+  })
+
   it('alterna la pista de selección sin dejar nodos en salida', () => {
     const { rerender, props } = renderControls()
     expect(
-      screen.getByText('Selecciona al menos un test en el catálogo.')
+      screen.getByText('Sin selección se ejecutarán todos los tests del proyecto.')
     ).toBeTruthy()
 
     rerender(
@@ -109,7 +161,7 @@ describe('RunControls', () => {
       </QueryClientProvider>
     )
     expect(
-      screen.queryByText('Selecciona al menos un test en el catálogo.')
+      screen.queryByText('Sin selección se ejecutarán todos los tests del proyecto.')
     ).toBeNull()
     expect(screen.getByRole('button', { name: 'Ejecutar 1 test' })).toBeTruthy()
   })

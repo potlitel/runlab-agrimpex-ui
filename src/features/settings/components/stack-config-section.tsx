@@ -1,11 +1,26 @@
 import { useState } from 'react'
-import { KeyRound, RefreshCw, RotateCcw, Save, Server, ShieldCheck } from 'lucide-react'
+import {
+  Check,
+  Folder,
+  Globe,
+  KeyRound,
+  LoaderCircle,
+  Pencil,
+  RefreshCw,
+  RotateCcw,
+  Save,
+  Server,
+  ShieldCheck,
+  Trash2,
+  X,
+  type LucideIcon,
+} from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Separator } from '@/components/ui/separator'
+import { cn } from '@/lib/utils'
 import type { StackConfigResponse, StackConfigSavePayload, StackSecretOperation } from '@/types/contract'
 import { useStackConfigSettings } from '../use-stack-config-settings'
 
@@ -26,6 +41,27 @@ const LABELS: Record<string, string> = {
   RUNLABQA_AGENT_TOKEN: 'Token del agente',
   UPDATE_TOKEN: 'Token de administración del stack',
 }
+
+const GROUPS: { title: string; description: string; icon: LucideIcon; keys: string[] }[] = [
+  {
+    title: 'Red y Puertos',
+    description: 'URLs públicas y puertos expuestos por Compose.',
+    icon: Globe,
+    keys: ['VITE_API_URL', 'VITE_SOCKET_URL', 'UI_PORT', 'API_PORT', 'RUNLABQA_NOVNC_HOST', 'RUNLABQA_NOVNC_PORT'],
+  },
+  {
+    title: 'Directorios',
+    description: 'Rutas persistidas y recursos montados en los contenedores.',
+    icon: Folder,
+    keys: ['RUNLABQA_DATA_DIR', 'RUNLABQA_PROFILES_DIR', 'PLAYWRIGHT_KIT_DIR'],
+  },
+  {
+    title: 'Ejecución',
+    description: 'Transporte de Docker y zona horaria de las calendarizaciones.',
+    icon: Server,
+    keys: ['RUNLABQA_DOCKER_TRANSPORT', 'TZ'],
+  },
+]
 
 type SecretField = { operation: StackSecretOperation; value: string }
 
@@ -74,7 +110,7 @@ export function StackConfigSection() {
                 Se guarda solo en <code>sessionStorage</code> de esta pestaña y viaja por el header <code>x-update-token</code>.
               </p>
             </div>
-            <Button onClick={connect} disabled={settings.disabled || tokenInput.trim() === settings.token}>
+            <Button type='button' onClick={connect} disabled={settings.disabled || tokenInput.trim() === settings.token}>
               <KeyRound className='size-4' /> Usar token
             </Button>
           </div>
@@ -95,7 +131,7 @@ export function StackConfigSection() {
         <Card>
           <CardContent className='flex items-center justify-between gap-4 p-6'>
             <p className='text-sm text-destructive'>{settings.error}</p>
-            <Button variant='outline' size='sm' onClick={settings.refetch}>
+            <Button type='button' variant='outline' size='sm' onClick={settings.refetch}>
               <RefreshCw className='size-4' /> Reintentar
             </Button>
           </CardContent>
@@ -109,8 +145,26 @@ export function StackConfigSection() {
   )
 }
 
+function VariableField({ variable, value, onChange }: { variable: string; value: string; onChange: (value: string) => void }) {
+  return (
+    <div className='space-y-1.5'>
+      <div className='flex items-baseline justify-between gap-2'>
+        <Label htmlFor={`stack-${variable}`}>{LABELS[variable] ?? variable}</Label>
+        <code className='shrink-0 text-[11px] text-muted-foreground'>{variable}</code>
+      </div>
+      <Input
+        id={`stack-${variable}`}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={variable.includes('URL') ? 'https://…' : undefined}
+      />
+    </div>
+  )
+}
+
 function StackConfigForm({ data, settings }: { data: StackConfigResponse; settings: Settings }) {
   const secretKeys = Object.keys(data.secrets)
+  const [editingSecret, setEditingSecret] = useState<string | null>(null)
   const [values, setValues] = useState<Record<string, string>>(() =>
     Object.fromEntries(
       Object.entries(data.values)
@@ -148,72 +202,161 @@ function StackConfigForm({ data, settings }: { data: StackConfigResponse; settin
 
   return (
     <div className='space-y-4'>
-      <Card>
-        <CardHeader>
-          <div className='flex items-center justify-between gap-3'>
-            <CardTitle>Variables permitidas</CardTitle>
-            <Badge variant='outline'>configVersion {data.configVersion}</Badge>
-          </div>
-          <CardDescription>
-            Solo estas claves se escriben en el <code>.env</code> del stack; el resto del archivo se conserva tal cual.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className='space-y-4'>
-          {Object.keys(values).map((key) => (
-            <div key={key} className='space-y-1.5'>
-              <Label htmlFor={`stack-${key}`}>{LABELS[key] ?? key}</Label>
-              <code className='block text-xs text-muted-foreground'>{key}</code>
-              <Input
-                id={`stack-${key}`}
-                value={values[key] ?? ''}
-                onChange={(e) => setValues((prev) => ({ ...prev, [key]: e.target.value }))}
-                placeholder={key.includes('URL') ? 'https://…' : undefined}
-              />
-            </div>
-          ))}
+      <div className='flex items-center justify-between gap-3 px-1'>
+        <h2 className='text-sm font-medium text-muted-foreground'>Variables del <code>.env</code> central</h2>
+        <Badge variant='outline'>configVersion {data.configVersion}</Badge>
+      </div>
 
-          {secretKeys.length > 0 && <Separator />}
-
-          {secretKeys.map((key) => {
-            const configured = data.secrets[key]?.configured === true
-            const field = secrets[key] ?? { operation: 'keep' as const, value: '' }
-            return (
-              <div key={key} className='space-y-2 rounded-md border p-3'>
-                <div className='flex flex-wrap items-center gap-2'>
-                  <Label htmlFor={`stack-secret-${key}`}>{LABELS[key] ?? key}</Label>
-                  <Badge variant={configured ? 'secondary' : 'outline'}>
-                    {configured ? 'Configurado (valor oculto)' : 'Sin configurar'}
-                  </Badge>
-                  <code className='text-xs text-muted-foreground'>{key}</code>
-                </div>
-                <div className='grid gap-2 md:grid-cols-[1fr_auto]'>
-                  <Input
-                    id={`stack-secret-${key}`}
-                    type='password'
-                    value={field.value}
-                    onChange={(e) => setSecret(key, { value: e.target.value, operation: e.target.value ? 'set' : 'keep' })}
-                    placeholder='Nuevo valor (vacío = conservar)'
-                    autoComplete='new-password'
-                  />
-                  <div className='space-y-1.5'>
-                    <Label htmlFor={`stack-operation-${key}`}>Operación para {key}</Label>
-                    <select
-                      id={`stack-operation-${key}`}
-                      className='flex h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm'
-                      value={field.operation}
-                      onChange={(e) => setSecret(key, { operation: e.target.value as StackSecretOperation })}
-                    >
-                      <option value='keep'>Conservar</option>
-                      <option value='set'>Reemplazar</option>
-                      <option value='clear'>Limpiar</option>
-                    </select>
-                  </div>
+      {GROUPS.map((group) => {
+        const keys = group.keys.filter((key) => key in values)
+        if (keys.length === 0) return null
+        const Icon = group.icon
+        return (
+          <Card key={group.title}>
+            <CardHeader>
+              <div className='flex items-start gap-2'>
+                <Icon className='mt-0.5 size-5 text-muted-foreground' />
+                <div>
+                  <CardTitle>{group.title}</CardTitle>
+                  <CardDescription>{group.description}</CardDescription>
                 </div>
               </div>
-            )
-          })}
-        </CardContent>
-      </Card>
+            </CardHeader>
+            <CardContent>
+              <div className='grid gap-4 md:grid-cols-2'>
+                {keys.map((key) => (
+                  <VariableField
+                    key={key}
+                    variable={key}
+                    value={values[key] ?? ''}
+                    onChange={(value) => setValues((prev) => ({ ...prev, [key]: value }))}
+                  />
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+        )
+      })}
+
+      {secretKeys.length > 0 && (
+        <Card className='border-dashed bg-muted/50'>
+          <CardHeader>
+            <div className='flex items-start gap-2'>
+              <KeyRound className='mt-0.5 size-5 text-muted-foreground' />
+              <div>
+                <CardTitle>Secretos y Tokens</CardTitle>
+                <CardDescription>
+                  Los valores nunca se devuelven al navegador: solo se indica si están configurados.
+                </CardDescription>
+              </div>
+            </div>
+          </CardHeader>
+          <CardContent className='space-y-3'>
+            {secretKeys.map((key) => {
+              const configured = data.secrets[key]?.configured === true
+              const field = secrets[key] ?? ({ operation: 'keep', value: '' } as SecretField)
+              const editing = editingSecret === key
+              const label = LABELS[key] ?? key
+              const status = field.operation === 'clear'
+                ? 'clear'
+                : field.operation === 'set'
+                  ? 'set'
+                  : configured
+                    ? 'configured'
+                    : 'empty'
+
+              return (
+                <div key={key} className='rounded-lg border bg-background/60 p-3'>
+                  <div className='flex flex-wrap items-center justify-between gap-2'>
+                    <div className='flex items-center gap-2'>
+                      <KeyRound className='size-4 text-muted-foreground' />
+                      <div>
+                        <p className='text-sm font-medium'>{label}</p>
+                        <code className='text-[11px] text-muted-foreground'>{key}</code>
+                      </div>
+                    </div>
+                    {status === 'configured' && (
+                      <Badge variant='outline' className='border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'>
+                        <ShieldCheck className='size-3.5' /> Configurado (valor oculto)
+                      </Badge>
+                    )}
+                    {status === 'set' && (
+                      <Badge variant='outline' className='border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300'>
+                        <ShieldCheck className='size-3.5' /> Nuevo valor listo
+                      </Badge>
+                    )}
+                    {status === 'clear' && (
+                      <Badge variant='outline' className='border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300'>
+                        <Trash2 className='size-3.5' /> Se borrará al guardar
+                      </Badge>
+                    )}
+                    {status === 'empty' && <Badge variant='outline'>Sin configurar</Badge>}
+                  </div>
+
+                  <div className={cn('mt-3 space-y-1.5', !editing && 'hidden')}>
+                    <Label htmlFor={`stack-secret-${key}`}>{label}</Label>
+                    <Input
+                      id={`stack-secret-${key}`}
+                      type='password'
+                      value={field.value}
+                      onChange={(e) => setSecret(key, { value: e.target.value, operation: e.target.value ? 'set' : 'keep' })}
+                      placeholder='Nuevo valor (vacío = conservar)'
+                      autoComplete='new-password'
+                    />
+                  </div>
+
+                  <div className='mt-3 flex flex-wrap items-center gap-2'>
+                    {editing ? (
+                      <>
+                        <Button
+                          type='button'
+                          size='sm'
+                          onClick={() => {
+                            if (!secrets[key]?.value) setSecret(key, { operation: 'keep', value: '' })
+                            setEditingSecret(null)
+                          }}
+                        >
+                          <Check className='size-4' /> Listo
+                        </Button>
+                        <Button
+                          type='button'
+                          size='sm'
+                          variant='ghost'
+                          onClick={() => {
+                            setSecret(key, { operation: 'keep', value: '' })
+                            setEditingSecret(null)
+                          }}
+                        >
+                          <X className='size-4' /> Cancelar
+                        </Button>
+                      </>
+                    ) : (
+                      <Button type='button' size='sm' variant='outline' onClick={() => setEditingSecret(key)}>
+                        <Pencil className='size-4' /> Actualizar token
+                      </Button>
+                    )}
+                    <Button
+                      type='button'
+                      size='sm'
+                      variant='ghost'
+                      aria-label={`Limpiar ${label}`}
+                      className='text-destructive'
+                      disabled={!configured && field.operation !== 'clear'}
+                      onClick={() => {
+                        if (!window.confirm(`¿Limpiar ${label}? Se aplicará al guardar.`)) return
+                        setSecret(key, { operation: 'clear', value: '' })
+                        setEditingSecret(null)
+                      }}
+                    >
+                      <Trash2 className='size-4' /> Limpiar
+                    </Button>
+                  </div>
+                </div>
+              )
+            })}
+          </CardContent>
+        </Card>
+      )}
 
       {data.pendingApply.length > 0 && (
         <Card>
@@ -236,16 +379,26 @@ function StackConfigForm({ data, settings }: { data: StackConfigResponse; settin
         </Card>
       )}
 
-      <Card>
-        <CardContent className='flex flex-wrap items-center justify-between gap-3 p-6'>
-          <Button variant='outline' onClick={() => void onRestore()} disabled={settings.restoring}>
-            <RotateCcw className='size-4' /> {settings.restoring ? 'Restaurando…' : 'Restaurar copia anterior'}
+      <div className='sticky bottom-0 z-20 mt-2 flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-background/95 p-3 shadow-lg backdrop-blur supports-[backdrop-filter]:bg-background/80'>
+        <p className='hidden text-xs text-muted-foreground sm:block'>
+          Los cambios se escriben en el <code>.env</code> central al guardar.
+        </p>
+        <div className='flex flex-wrap items-center gap-2'>
+          <Button type='button' variant='outline' onClick={() => void onRestore()} disabled={settings.restoring}>
+            {settings.restoring ? <LoaderCircle className='size-4 animate-spin' /> : <RotateCcw className='size-4' />}
+            {settings.restoring ? 'Restaurando…' : 'Restaurar copia anterior'}
           </Button>
-          <Button onClick={() => void onSave()} disabled={settings.saving}>
-            <Save className='size-4' /> {settings.saving ? 'Guardando…' : 'Guardar configuración del stack'}
+          <Button
+            type='button'
+            className='min-w-60 bg-primary font-semibold shadow-sm'
+            onClick={() => void onSave()}
+            disabled={settings.saving}
+          >
+            {settings.saving ? <LoaderCircle className='size-4 animate-spin' /> : <Save className='size-4' />}
+            {settings.saving ? 'Guardando…' : 'Guardar configuración del stack'}
           </Button>
-        </CardContent>
-      </Card>
+        </div>
+      </div>
     </div>
   )
 }

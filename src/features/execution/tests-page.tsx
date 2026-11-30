@@ -107,6 +107,7 @@ function TestsPageView({
               onClear={execution.clearSelection}
               onRefresh={execution.refresh}
               projectConfigured={context.configured}
+              collecting={execution.collecting}
             />
             <RunControls
               tree={execution.tree}

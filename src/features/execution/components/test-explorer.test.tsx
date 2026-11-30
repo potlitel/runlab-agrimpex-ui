@@ -1,6 +1,12 @@
 import type { ReactNode } from 'react'
 import type { TestTree } from '@/types/contract'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react'
 import { MotionConfig } from 'motion/react'
 import { describe, expect, it, vi } from 'vitest'
 import { TestExplorer } from './test-explorer'
@@ -69,9 +75,39 @@ describe('TestExplorer', () => {
     expect(screen.queryByText('boom')).toBeNull()
   })
 
+  it('muestra un estado de carga informativo y mantiene fijo el header del archivo', () => {
+    const loading = renderExplorer({
+      tree: undefined,
+      loading: true,
+      collecting: true,
+    })
+    expect(screen.getByRole('status')).toBeTruthy()
+    expect(screen.getByText('Recolectando specs del proyecto…')).toBeTruthy()
+    loading.unmount()
+
+    renderExplorer()
+    const fileCheckbox = screen.getByLabelText(
+      'Seleccionar archivo tests/a.spec.ts'
+    )
+    expect(fileCheckbox.closest('div.sticky')).toBeTruthy()
+    expect(screen.getByText('2')).toBeTruthy()
+  })
+
+  it('muestra el proyecto resuelto en el estado de carga del catálogo', () => {
+    renderExplorer({
+      tree: { ...tree, files: {}, total: 0, projects: ['chromium'] },
+      loading: true,
+      collecting: true,
+    })
+    expect(screen.getByText(/Proyecto resuelto: chromium/)).toBeTruthy()
+    expect(screen.getByText(/resto de la interfaz sigue disponible/)).toBeTruthy()
+  })
+
   it('filtra la lista existente sin perder el contenido final', () => {
     renderExplorer()
-    const search = screen.getByPlaceholderText('Buscar test, archivo o descripción…')
+    const search = screen.getByPlaceholderText(
+      'Buscar test, archivo o descripción…'
+    )
 
     fireEvent.change(search, { target: { value: 'tres' } })
     expect(screen.getByText('tres')).toBeTruthy()
@@ -88,10 +124,12 @@ describe('TestExplorer', () => {
     expect(description).toBeTruthy()
     expect(screen.getByText(description as string)).toBeTruthy()
 
-    const search = screen.getByPlaceholderText('Buscar test, archivo o descripción…')
+    const search = screen.getByPlaceholderText(
+      'Buscar test, archivo o descripción…'
+    )
     fireEvent.change(search, { target: { value: 'tres' } })
     expect(
-      screen.getByText(tree.descriptions?.['tests/b.spec.ts::tres'] as string),
+      screen.getByText(tree.descriptions?.['tests/b.spec.ts::tres'] as string)
     ).toBeTruthy()
     expect(screen.queryByText(description as string)).toBeNull()
   })
@@ -99,7 +137,7 @@ describe('TestExplorer', () => {
   it('busca por descripción y actualiza el contador de visibles', () => {
     renderExplorer()
     const search = screen.getByPlaceholderText(
-      'Buscar test, archivo o descripción…',
+      'Buscar test, archivo o descripción…'
     )
 
     fireEvent.change(search, { target: { value: 'ortopedia' } })
@@ -109,7 +147,7 @@ describe('TestExplorer', () => {
 
     fireEvent.change(search, { target: { value: 'no-existe' } })
     expect(
-      screen.getByText('No hay tests para mostrar con el estado actual.'),
+      screen.getByText('No hay tests para mostrar con el estado actual.')
     ).toBeTruthy()
     expect(screen.getByText(/0 visibles/)).toBeTruthy()
   })
@@ -118,6 +156,30 @@ describe('TestExplorer', () => {
     renderExplorer({ tree: { ...tree, descriptions: {} } })
     expect(screen.getAllByText('Sin descripción')).toHaveLength(3)
     expect(screen.getByText('tres')).toBeTruthy()
+  })
+
+  it('renderiza el catálogo por lotes y carga más filas bajo demanda', async () => {
+    const manyFiles = Object.fromEntries(
+      Array.from({ length: 40 }, (_, file) => [
+        `tests/f${file}.spec.ts`,
+        Array.from(
+          { length: 10 },
+          (_, test) => `tests/f${file}.spec.ts::t${test}`
+        ),
+      ])
+    )
+    renderExplorer({
+      tree: { total: 400, projects: ['chromium'], files: manyFiles },
+    })
+
+    const rows = () =>
+      screen.getAllByRole('checkbox', { name: /^Seleccionar tests\/.*::/ })
+    expect(rows()).toHaveLength(150)
+    expect(screen.getByText('Mostrando 150 de 400')).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Mostrar más' }))
+    await waitFor(() => expect(rows()).toHaveLength(300))
+    expect(screen.getByText('Mostrando 300 de 400')).toBeTruthy()
   })
 
   it('muestra el total y el contador de selección en su valor final', () => {

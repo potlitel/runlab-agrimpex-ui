@@ -51,6 +51,9 @@ export type ScheduleFormValues = {
   testIds: string[]
   repeat: number
   useDocker: boolean
+  project: string
+  grep: string
+  workers: string
   params: Record<string, string>
   paramsByTest: Record<string, Record<string, string>>
 }
@@ -64,6 +67,12 @@ function defaultsFrom(schedule?: Schedule | null): ScheduleFormValues {
     testIds: schedule?.testIds ?? [],
     repeat: Math.max(1, Number(schedule?.repeat ?? 1)),
     useDocker: !!schedule?.useDocker,
+    project: typeof schedule?.project === 'string' ? schedule.project : '',
+    grep: typeof schedule?.grep === 'string' ? schedule.grep : '',
+    workers:
+      schedule?.workers !== undefined && schedule?.workers !== null
+        ? String(schedule.workers)
+        : '',
     params: (schedule?.params as Record<string, string>) ?? {},
     paramsByTest: (schedule?.paramsByTest as Record<string, Record<string, string>>) ?? {},
   }
@@ -108,6 +117,9 @@ function ScheduleFormInner({
   const [testIds, setTestIds] = useState<string[]>(initial.testIds)
   const [repeat, setRepeat] = useState(String(initial.repeat))
   const [useDocker, setUseDocker] = useState(initial.useDocker)
+  const [project, setProject] = useState(initial.project)
+  const [grep, setGrep] = useState(initial.grep)
+  const [workers, setWorkers] = useState(initial.workers)
   const [paramsText, setParamsText] = useState(toKeyValue(initial.params))
   const [paramsByTestText, setParamsByTestText] = useState(
     Object.keys(initial.paramsByTest).length ? JSON.stringify(initial.paramsByTest, null, 2) : ''
@@ -118,6 +130,8 @@ function ScheduleFormInner({
   const files = useMemo(() => testsTree?.files ?? {}, [testsTree])
   const fileNames = useMemo(() => Object.keys(files).sort(), [files])
   const allTestIds = useMemo(() => fileNames.flatMap((f) => files[f] ?? []), [fileNames, files])
+  const projects = testsTree?.projects ?? []
+  const resolvedProject = project || (projects.length === 1 ? projects[0] : '')
   const hasSpecSelected = useMemo(
     () => testIds.some((id) => /\.spec\.ts(?::|$)/i.test(id)),
     [testIds]
@@ -167,6 +181,9 @@ function ScheduleFormInner({
       testIds,
       repeat: Math.max(1, Number(repeat) || 1),
       useDocker,
+      ...(resolvedProject ? { project: resolvedProject } : {}),
+      ...(grep.trim() ? { grep: grep.trim() } : {}),
+      ...(workers.trim() ? { workers: Math.max(1, Math.floor(Number(workers) || 1)) } : {}),
       params: parseKeyValue(paramsText),
       paramsByTest,
     }
@@ -197,6 +214,32 @@ function ScheduleFormInner({
               <div className='space-y-1.5'>
                 <Label htmlFor='sch-repeat'>Repeticiones</Label>
                 <Input id='sch-repeat' type='number' min={1} value={repeat} onChange={(e) => setRepeat(e.target.value)} />
+              </div>
+            </div>
+
+            <div className='grid gap-3 sm:grid-cols-3'>
+              <div className='space-y-1.5'>
+                <Label htmlFor='sch-project'>Proyecto</Label>
+                <select
+                  id='sch-project'
+                  className='h-9 w-full rounded-md border bg-background px-3 text-sm'
+                  value={resolvedProject}
+                  onChange={(e) => setProject(e.target.value)}
+                  disabled={projects.length === 0}
+                >
+                  <option value=''>{projects.length > 1 ? 'Selecciona un proyecto' : 'Sin proyectos'}</option>
+                  {projects.map((name) => (
+                    <option key={name} value={name}>{name}</option>
+                  ))}
+                </select>
+              </div>
+              <div className='space-y-1.5'>
+                <Label htmlFor='sch-grep'>Filtro grep</Label>
+                <Input id='sch-grep' value={grep} onChange={(e) => setGrep(e.target.value)} placeholder='Derivado de la selección' />
+              </div>
+              <div className='space-y-1.5'>
+                <Label htmlFor='sch-workers'>Workers</Label>
+                <Input id='sch-workers' type='number' min={1} value={workers} onChange={(e) => setWorkers(e.target.value)} placeholder='Auto' />
               </div>
             </div>
 
@@ -366,7 +409,7 @@ function ScheduleFormInner({
           <Button type='button' variant='outline' onClick={() => onOpenChange(false)}>
             Cancelar
           </Button>
-          <Button type='submit' disabled={submitting || !time}>
+          <Button type='submit' disabled={submitting || !time || !resolvedProject}>
             {submitting ? 'Guardando…' : schedule ? 'Guardar cambios' : 'Crear programación'}
           </Button>
         </DialogFooter>

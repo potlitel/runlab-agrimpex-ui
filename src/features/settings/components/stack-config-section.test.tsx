@@ -100,12 +100,12 @@ describe('StackConfigSection', () => {
     fireEvent.change(screen.getByLabelText('Token del agente'), {
       target: { value: 'nuevo-token-agente' },
     })
-    fireEvent.change(screen.getByLabelText('Operación para UPDATE_TOKEN'), {
-      target: { value: 'clear' },
-    })
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    fireEvent.click(screen.getByRole('button', { name: 'Limpiar Token de administración del stack' }))
     fireEvent.click(screen.getByRole('button', { name: /Guardar configuración del stack/ }))
 
     await waitFor(() => expect(mocks.save).toHaveBeenCalledTimes(1))
+    confirm.mockRestore()
     const [token, payload] = mocks.save.mock.calls[0]
     expect(token).toBe('token-de-prueba')
     expect(payload.values.VITE_API_URL).toBe('https://dashboard.example.com/api')
