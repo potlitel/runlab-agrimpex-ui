@@ -323,7 +323,7 @@ export function RunControls({
             <p className='font-medium'>Alcance de la corrida</p>
             <dl className='mt-2 grid gap-1 text-xs text-muted-foreground sm:grid-cols-2'>
               <div>
-                <dt className='inline font-medium text-foreground'>Proyecto elegido: </dt>
+                <dt className='inline font-medium text-foreground'>Proyecto(s) especificado(s): </dt>
                 <dd className='inline'>
                   {projectValue || 'Ninguno; no se ejecuta ningún proyecto'}
                 </dd>

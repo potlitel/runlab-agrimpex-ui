@@ -141,7 +141,7 @@ describe('RunControls', () => {
     })
 
     const scope = screen.getByTestId('run-scope').textContent ?? ''
-    expect(scope).toContain('Proyecto elegido: chromium')
+    expect(scope).toContain('Proyecto(s) especificado(s): chromium')
     expect(scope).toContain('No se ejecutan: Ninguno')
     expect(scope).not.toContain('Sin definir')
     expect(scope).toContain('Tests seleccionados: 2')
