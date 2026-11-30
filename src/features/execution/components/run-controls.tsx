@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import type { TestTree } from '@/types/contract'
 import { Play, Square } from 'lucide-react'
@@ -51,7 +51,6 @@ export function RunControls({
   preferredProject,
 }: RunControlsProps) {
   const activeProfileId = useProfileStore((s) => s.activeProfileId)
-  const [project, setProject] = useState<string | null>(null)
   const [grep, setGrep] = useState('')
   const [workers, setWorkers] = useState('')
   const [envSource, setEnvSource] = useState<EnvSource>('none')
@@ -94,10 +93,10 @@ export function RunControls({
       : ''
 
   const projects = tree?.projects ?? []
-  // Un único project es default; con varios, la elección es obligatoria.
+  // Proyecto readonly: se deriva del filtro del catálogo (o del único project disponible).
   const projectValue =
-    project && projects.includes(project)
-      ? project
+    preferredProject && projects.includes(preferredProject)
+      ? preferredProject
       : projects.length === 1
         ? projects[0]
         : ''
@@ -117,16 +116,6 @@ export function RunControls({
     : projects.length
       ? projects.join(', ')
       : 'Ningún proyecto ejecutable'
-
-  useEffect(() => {
-    if (!preferredProject) return
-    if (selected.length === 0) return
-    if (!projects.includes(preferredProject)) return
-    const timer = setTimeout(() => {
-      setProject((current) => (current === preferredProject ? current : preferredProject))
-    }, 0)
-    return () => clearTimeout(timer)
-  }, [preferredProject, selected.length, projects])
 
   function handleSubmit(event: React.FormEvent) {
     event.preventDefault()
@@ -160,37 +149,22 @@ export function RunControls({
           <div className='grid gap-3 sm:grid-cols-2'>
             <div className='space-y-1.5'>
               <Label htmlFor='run-project'>Proyecto</Label>
-              {projects.length > 1 ? (
-                <Select
-                  value={projectValue || undefined}
-                  onValueChange={(value) => setProject(value)}
-                >
-                  <SelectTrigger
-                    id='run-project'
-                    className='w-full'
-                    aria-required='true'
-                  >
-                    <SelectValue placeholder='Selecciona un proyecto' />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {projects.map((name) => (
-                      <SelectItem key={name} value={name}>
-                        {name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              ) : (
-                <p
-                  id='run-project'
-                  className='min-h-9 rounded-md border bg-muted/20 px-3 py-2 text-sm font-medium'
-                >
-                  {projectValue || 'Sin proyectos en el catálogo'}
-                </p>
-              )}
+              <Input
+                id='run-project'
+                readOnly
+                className='min-h-9 bg-muted/20 font-medium'
+                value={
+                  projectValue ||
+                  (projects.length > 1
+                    ? 'Selecciona un proyecto en el catálogo'
+                    : 'Sin proyectos en el catálogo')
+                }
+                aria-readonly='true'
+                data-readonly='true'
+              />
               {projects.length > 1 && !projectValue ? (
                 <p className='text-xs text-destructive'>
-                  Selecciona un proyecto para ejecutar.
+                  Filtra un proyecto en el catálogo para ejecutar.
                 </p>
               ) : null}
             </div>

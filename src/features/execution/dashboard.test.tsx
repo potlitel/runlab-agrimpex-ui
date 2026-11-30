@@ -6,6 +6,9 @@ import { ExecutionDashboard } from './dashboard'
 
 const mocks = vi.hoisted(() => ({
   configGet: vi.fn(),
+  featuresGet: vi.fn(),
+  reportsList: vi.fn(),
+  reportsGet: vi.fn(),
   execution: {} as Record<string, unknown>,
 }))
 
@@ -23,8 +26,9 @@ vi.mock('@/stores/profileStore', () => ({
 }))
 
 vi.mock('@/lib/api', () => ({
-  featuresApi: { get: vi.fn().mockResolvedValue({ reports: false }) },
+  featuresApi: { get: mocks.featuresGet },
   configApi: { get: mocks.configGet },
+  reportsApi: { list: mocks.reportsList, get: mocks.reportsGet },
 }))
 
 vi.mock('@/components/layout/header', () => ({
@@ -47,8 +51,20 @@ vi.mock('./use-execution', () => ({
 }))
 
 vi.mock('./components/last-run-card', () => ({
-  LastRunCard: ({ reportsEnabled }: { reportsEnabled: boolean }) => (
-    <div>reports: {String(reportsEnabled)}</div>
+  LastRunCard: ({
+    reportsEnabled,
+    reportId,
+    summary,
+  }: {
+    reportsEnabled: boolean
+    reportId: string | null
+    summary: { total?: number; passed?: number; failed?: number } | null
+  }) => (
+    <div>
+      <span>reports: {String(reportsEnabled)}</span>
+      {reportId ? ` · last-run: ${reportId}` : ''}
+      {summary ? ` · total: ${summary.total ?? 0}` : ''}
+    </div>
   ),
 }))
 
@@ -108,6 +124,12 @@ beforeEach(() => {
     projectPath: '/proyectos/qa',
     playwrightCmd: 'npx playwright test',
   })
+  mocks.featuresGet.mockReset()
+  mocks.featuresGet.mockResolvedValue({ reports: false })
+  mocks.reportsList.mockReset()
+  mocks.reportsList.mockResolvedValue([])
+  mocks.reportsGet.mockReset()
+  mocks.reportsGet.mockResolvedValue({ summary: { total: 0, passed: 0, failed: 0 }, tests: [] })
   mocks.execution = { ...completedExecution }
 })
 
@@ -147,5 +169,33 @@ describe('ExecutionDashboard', () => {
     expect(
       screen.getByRole('progressbar', { name: 'Progreso de la ejecución' }).getAttribute('aria-valuenow')
     ).toBe('33')
+  })
+
+  it('muestra la última corrida persistida cuando no hay estado en sesión', async () => {
+    mocks.featuresGet.mockResolvedValue({ reports: true })
+    mocks.execution = { ...emptyExecution }
+    mocks.reportsList.mockResolvedValue([
+      {
+        id: 'report-persisted',
+        timestamp: '2026-11-23T10:00:00.000Z',
+        summary: { total: 7, passed: 5, failed: 2 },
+      },
+    ])
+    mocks.reportsGet.mockResolvedValue({
+      id: 'report-persisted',
+      timestamp: '2026-11-23T10:00:00.000Z',
+      summary: { total: 1, passed: 1, failed: 0 },
+      tests: [
+        {
+          id: 'tests/a.spec.ts::caso persistido',
+          status: 'passed',
+          duration: 0.1,
+        },
+      ],
+    })
+    renderDashboard()
+
+    expect(await screen.findByText(/last-run: report-persisted/)).toBeTruthy()
+    expect(screen.getByText('caso persistido')).toBeTruthy()
   })
 })

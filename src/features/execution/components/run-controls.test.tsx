@@ -118,14 +118,15 @@ describe('RunControls', () => {
     })
   })
 
-  it('con varios projects exige elegir uno antes de ejecutar', () => {
+  it('con varios projects exige elegir uno antes de ejecutar y el proyecto es readonly', () => {
     renderControls({
       tree: { total: 1, projects: ['chromium', 'firefox', 'webkit'], files: {} },
       selected: ['tests/a.spec.ts::uno'],
     })
 
     expect(screen.queryByText('Todos los proyectos')).toBeNull()
-    expect(screen.getByText('Selecciona un proyecto para ejecutar.')).toBeTruthy()
+    expect(screen.getByText('Filtra un proyecto en el catálogo para ejecutar.')).toBeTruthy()
+    expect(screen.getByLabelText('Proyecto').getAttribute('aria-readonly')).toBe('true')
     expect(
       screen.getByRole('button', { name: 'Ejecutar 1 test' }).hasAttribute('disabled')
     ).toBe(true)

@@ -2,7 +2,9 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { LayoutDashboard, Workflow } from 'lucide-react'
 import { useProfileStore } from '@/stores/profileStore'
-import { featuresApi } from '@/lib/api'
+import { featuresApi, reportsApi } from '@/lib/api'
+import type { ReportListItem, ReportTestResult } from '@/types/contract'
+import { baseResultId, resultKey, type ExecutionTestResult } from './execution-state'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Header } from '@/components/layout/header'
@@ -51,6 +53,58 @@ function ExecutionDashboardView({
   const reportsEnabled = featuresQuery.data?.reports !== false
   const featuresError =
     featuresQuery.error instanceof Error ? featuresQuery.error.message : null
+  const latestReportQuery = useQuery({
+    queryKey: ['reports', profileId, 'execution-dashboard', 'latest'],
+    queryFn: async (): Promise<ReportListItem | null> => {
+      const reports = await reportsApi.list()
+      const latest = reports[0] ?? null
+      if (!latest) return null
+      try {
+        const detail = await reportsApi.get(latest.id)
+        return {
+          ...latest,
+          ...detail,
+          id: detail.id ?? latest.id,
+          timestamp: detail.timestamp ?? latest.timestamp,
+          summary: detail.summary ?? latest.summary,
+        }
+      } catch {
+        return latest
+      }
+    },
+    enabled: !!profileId && reportsEnabled,
+    retry: false,
+  })
+  const lastStoredRun = latestReportQuery.data ?? null
+  const executionHasRun = !!execution.reportId
+  const lastRunReportId =
+    execution.reportId ?? (execution.running ? null : (lastStoredRun?.id ?? null))
+  const lastRunSummary =
+    execution.summary ?? (executionHasRun ? null : (lastStoredRun?.summary ?? null))
+  const lastRunTimestamp =
+    execution.reportTimestamp ?? (executionHasRun ? null : (lastStoredRun?.timestamp ?? null))
+  const lastRunTotal = lastRunSummary?.total ?? 0
+  const lastRunProgress = execution.reportId
+    ? execution.progress
+    : { current: lastRunTotal, total: lastRunTotal, percentage: lastRunTotal ? 100 : 0 }
+  const lastStoredTests =
+    (lastStoredRun as { tests?: ReportTestResult[] } | null)?.tests ?? []
+  const lastStoredRunResults: Record<string, ExecutionTestResult> = {}
+  for (const test of lastStoredTests) {
+    const key = resultKey(test.id, test.project)
+    lastStoredRunResults[key] = {
+      id: key,
+      baseId: baseResultId(test.id, test.project),
+      ...(test.project ? { project: test.project } : {}),
+      status: test.status,
+      duration: test.duration,
+      output: test.output,
+      errorMsg: test.errorMsg,
+      attachments: test.attachments as Array<Record<string, unknown>> | undefined,
+    }
+  }
+  const lastRunResults =
+    Object.keys(execution.results).length > 0 ? execution.results : lastStoredRunResults
   return (
     <>
       <Header fixed>
@@ -96,10 +150,10 @@ function ExecutionDashboardView({
           </SectionItem>
           <SectionItem>
             <LastRunCard
-              reportId={execution.reportId}
-              timestamp={execution.reportTimestamp}
-              summary={execution.summary}
-              progress={execution.progress}
+              reportId={lastRunReportId}
+              timestamp={lastRunTimestamp}
+              summary={lastRunSummary}
+              progress={lastRunProgress}
               status={execution.lastRunStatus}
               reportsEnabled={reportsEnabled}
               featuresError={featuresError}
@@ -122,8 +176,8 @@ function ExecutionDashboardView({
           </SectionItem>
           <SectionItem>
             <ResultsTable
-              results={execution.results}
-              reportId={execution.reportId}
+              results={lastRunResults}
+              reportId={lastRunReportId}
               loading={execution.loading}
               error={execution.error}
               onRetry={execution.refresh}
