@@ -2,11 +2,15 @@ import { useState } from 'react'
 import { FlaskConical } from 'lucide-react'
 import { AnimatePresence, m, useReducedMotion } from 'motion/react'
 import { useProfileStore } from '@/stores/profileStore'
-import { fadeUp, popIn, staggerContainer } from '@/lib/motion'
+import { popIn } from '@/lib/motion'
 import { Badge } from '@/components/ui/badge'
 import { Header } from '@/components/layout/header'
 import { HeaderTools } from '@/components/layout/header-tools'
 import { Main } from '@/components/layout/main'
+import {
+  SectionGroup,
+  SectionItem,
+} from '@/components/motion/section-transition'
 import { ProfileHeaderBadge } from '@/components/profile-header-badge'
 import { ExecutionConsole } from './components/execution-console'
 import { contextFrom, useProjectConfig } from './components/project-context'
@@ -44,7 +48,6 @@ function TestsPageView({
   const configQuery = useProjectConfig(profileId)
   const context = contextFrom(configQuery.data, null)
   const reducedMotion = useReducedMotion()
-  const itemVariants = reducedMotion ? undefined : fadeUp
 
   function handleViewFile() {
     const filesFromSelection = Array.from(
@@ -85,22 +88,15 @@ function TestsPageView({
         </div>
       </Header>
       <Main>
-        <m.div
-          variants={reducedMotion ? undefined : staggerContainer}
-          initial={reducedMotion ? false : 'hidden'}
-          animate={reducedMotion ? false : 'show'}
-        >
-          <m.div variants={itemVariants}>
+        <SectionGroup>
+          <SectionItem>
             <ProjectContextCard
               profileId={profileId}
               tree={execution.tree}
               onViewFile={handleViewFile}
             />
-          </m.div>
-          <m.div
-            variants={itemVariants}
-            className='grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px]'
-          >
+          </SectionItem>
+          <SectionItem className='grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px]'>
             <TestExplorer
               tree={execution.tree}
               loading={execution.loading}
@@ -122,8 +118,8 @@ function TestsPageView({
               onAbort={execution.abort}
               parseParams={execution.parseParams}
             />
-          </m.div>
-          <m.div variants={itemVariants} className='mt-4 space-y-4'>
+          </SectionItem>
+          <SectionItem className='mt-4 space-y-4'>
             <ExecutionConsole
               logs={execution.logs}
               progress={execution.progress}
@@ -143,8 +139,8 @@ function TestsPageView({
               error={execution.error}
               onRetry={execution.refresh}
             />
-          </m.div>
-        </m.div>
+          </SectionItem>
+        </SectionGroup>
       </Main>
       <TestFileDialog
         file={fileToView}

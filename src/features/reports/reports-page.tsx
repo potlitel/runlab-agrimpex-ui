@@ -26,6 +26,10 @@ import {
 import { Header } from '@/components/layout/header'
 import { HeaderTools } from '@/components/layout/header-tools'
 import { Main } from '@/components/layout/main'
+import {
+  SectionGroup,
+  SectionItem,
+} from '@/components/motion/section-transition'
 import { ProfileHeaderBadge } from '@/components/profile-header-badge'
 import { AnalyticsOverview } from './components/analytics-overview'
 import { ExportPdfDialog } from './components/export-pdf-dialog'
@@ -241,33 +245,39 @@ function ReportsPageView({ profileName }: { profileName?: string }) {
       </Header>
       <Main>
         {reports.unavailable ? (
-          <Card>
-            <CardContent className='p-6 text-sm text-muted-foreground'>
-              El módulo de reportes no está disponible para el perfil activo o
-              la API rechazó el acceso. Verifica la configuración y los feature
-              flags.
-              {reports.featuresError && (
-                <span className='mt-2 block text-destructive'>
-                  {reports.featuresError}
-                </span>
-              )}
-            </CardContent>
-          </Card>
+          <SectionItem standalone>
+            <Card>
+              <CardContent className='p-6 text-sm text-muted-foreground'>
+                El módulo de reportes no está disponible para el perfil activo o
+                la API rechazó el acceso. Verifica la configuración y los
+                feature flags.
+                {reports.featuresError && (
+                  <span className='mt-2 block text-destructive'>
+                    {reports.featuresError}
+                  </span>
+                )}
+              </CardContent>
+            </Card>
+          </SectionItem>
         ) : (
-          <div className='space-y-4'>
-            <AnalyticsOverview
-              analytics={reports.analytics}
-              loading={reports.analyticsLoading}
-              error={reports.analyticsError}
-            />
-            <ReportsList
-              reports={reports.reports}
-              loading={reports.listLoading}
-              error={reports.listError}
-              profileName={profileName}
-              onSelect={reports.selectReport}
-            />
-          </div>
+          <SectionGroup className='space-y-4'>
+            <SectionItem>
+              <AnalyticsOverview
+                analytics={reports.analytics}
+                loading={reports.analyticsLoading}
+                error={reports.analyticsError}
+              />
+            </SectionItem>
+            <SectionItem>
+              <ReportsList
+                reports={reports.reports}
+                loading={reports.listLoading}
+                error={reports.listError}
+                profileName={profileName}
+                onSelect={reports.selectReport}
+              />
+            </SectionItem>
+          </SectionGroup>
         )}
       </Main>
 

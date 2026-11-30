@@ -1,13 +1,17 @@
 import { useState } from 'react'
+import type { Schedule } from '@/types/contract'
 import { CalendarClock, Plus, RefreshCw } from 'lucide-react'
+import { useProfileStore } from '@/stores/profileStore'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Header } from '@/components/layout/header'
 import { HeaderTools } from '@/components/layout/header-tools'
 import { Main } from '@/components/layout/main'
+import {
+  SectionGroup,
+  SectionItem,
+} from '@/components/motion/section-transition'
 import { ProfileHeaderBadge } from '@/components/profile-header-badge'
-import { useProfileStore } from '@/stores/profileStore'
-import type { Schedule } from '@/types/contract'
 import { ScheduleActivityPanel } from './components/schedule-activity'
 import { ScheduleFormDialog } from './components/schedule-form-dialog'
 import { SchedulesList } from './components/schedules-list'
@@ -49,7 +53,9 @@ function SchedulesPageView({ profileName }: { profileName?: string }) {
           <div className='flex items-center gap-2'>
             <CalendarClock className='size-5 text-muted-foreground' />
             <div>
-              <h1 className='text-xl font-semibold tracking-tight'>Calendarización</h1>
+              <h1 className='text-xl font-semibold tracking-tight'>
+                Calendarización
+              </h1>
               <p className='text-sm text-muted-foreground'>
                 Programaciones automáticas de ejecuciones
               </p>
@@ -60,7 +66,11 @@ function SchedulesPageView({ profileName }: { profileName?: string }) {
             <Button size='sm' variant='outline' onClick={schedules.refresh}>
               <RefreshCw className='size-4' /> Actualizar
             </Button>
-            <Button size='sm' onClick={openCreate} disabled={schedules.unavailable}>
+            <Button
+              size='sm'
+              onClick={openCreate}
+              disabled={schedules.unavailable}
+            >
               <Plus className='size-4' /> Nueva
             </Button>
             <HeaderTools />
@@ -68,33 +78,41 @@ function SchedulesPageView({ profileName }: { profileName?: string }) {
         </div>
       </Header>
       <Main>
-        {schedules.unavailable ? (
-          <Card>
-            <CardContent className='p-6 text-sm text-muted-foreground'>
-              El módulo de calendarización no está disponible para el perfil activo o el
-              acceso fue rechazado. Verifica los feature flags.
-            </CardContent>
-          </Card>
-        ) : (
-          <div className='space-y-4'>
-            <SchedulesList
-              schedules={schedules.schedules}
-              loading={schedules.loading}
-              error={schedules.error}
-              togglingId={schedules.togglingId}
-              removingId={schedules.removingId}
-              runningNowId={schedules.runningNowId}
-              onEdit={openEdit}
-              onToggle={schedules.toggle}
-              onRunNow={schedules.runNow}
-              onDelete={schedules.remove}
-            />
-            <ScheduleActivityPanel
-              activity={schedules.activity}
-              onClear={schedules.clearActivity}
-            />
-          </div>
-        )}
+        <SectionGroup className='space-y-4'>
+          {schedules.unavailable ? (
+            <SectionItem>
+              <Card>
+                <CardContent className='p-6 text-sm text-muted-foreground'>
+                  El módulo de calendarización no está disponible para el perfil
+                  activo o el acceso fue rechazado. Verifica los feature flags.
+                </CardContent>
+              </Card>
+            </SectionItem>
+          ) : (
+            <>
+              <SectionItem>
+                <SchedulesList
+                  schedules={schedules.schedules}
+                  loading={schedules.loading}
+                  error={schedules.error}
+                  togglingId={schedules.togglingId}
+                  removingId={schedules.removingId}
+                  runningNowId={schedules.runningNowId}
+                  onEdit={openEdit}
+                  onToggle={schedules.toggle}
+                  onRunNow={schedules.runNow}
+                  onDelete={schedules.remove}
+                />
+              </SectionItem>
+              <SectionItem>
+                <ScheduleActivityPanel
+                  activity={schedules.activity}
+                  onClear={schedules.clearActivity}
+                />
+              </SectionItem>
+            </>
+          )}
+        </SectionGroup>
       </Main>
 
       <ScheduleFormDialog

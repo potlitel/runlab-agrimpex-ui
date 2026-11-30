@@ -46,6 +46,17 @@
   outline: 2px solid var(--primary);
   outline-offset: 3px;
   transition: outline-color 150ms ease;
+  animation: tour-highlight-pulse 1.6s ease-out 1;
+}
+
+@keyframes tour-highlight-pulse {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in oklab, var(--primary) 45%, transparent);
+  }
+  70%,
+  100% {
+    box-shadow: 0 0 0 12px transparent;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -1,9 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Link } from '@tanstack/react-router'
+import type { HealthCheck } from '@/types/contract'
 import { Activity, ChevronDown, RefreshCw, Settings2 } from 'lucide-react'
-import { Header } from '@/components/layout/header'
-import { HeaderTools } from '@/components/layout/header-tools'
-import { Main } from '@/components/layout/main'
+import { useHealth } from '@/hooks/use-health'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -18,8 +17,13 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from '@/components/ui/collapsible'
-import { useHealth } from '@/hooks/use-health'
-import type { HealthCheck } from '@/types/contract'
+import { Header } from '@/components/layout/header'
+import { HeaderTools } from '@/components/layout/header-tools'
+import { Main } from '@/components/layout/main'
+import {
+  SectionGroup,
+  SectionItem,
+} from '@/components/motion/section-transition'
 import { HealthGauge, HealthSparkline } from './health-charts'
 import { HealthPollTimer } from './health-poll-timer'
 import {
@@ -186,73 +190,81 @@ export function HealthPage() {
         </div>
       </Header>
       <Main>
-        <div className='space-y-4'>
-          <Card>
-            <CardHeader>
-              <div className='flex flex-wrap items-center justify-between gap-3'>
-                <div>
-                  <CardTitle>Estado general</CardTitle>
-                  <CardDescription>
-                    Sondeo automático cada 30 s sobre /api/health/detail
-                  </CardDescription>
+        <SectionGroup className='space-y-4'>
+          <SectionItem>
+            <Card>
+              <CardHeader>
+                <div className='flex flex-wrap items-center justify-between gap-3'>
+                  <div>
+                    <CardTitle>Estado general</CardTitle>
+                    <CardDescription>
+                      Sondeo automático cada 30 s sobre /api/health/detail
+                    </CardDescription>
+                  </div>
+                  <div className='flex items-center gap-4'>
+                    <HealthGauge value={healthPercentage} />
+                    <Badge
+                      variant='outline'
+                      className={`text-sm ${STATUS_BADGE_CLASSES[status]}`}
+                      aria-label={`Estado del backend: ${label}`}
+                    >
+                      {label}
+                    </Badge>
+                    <HealthPollTimer
+                      remainingSeconds={remainingSeconds}
+                      dataUpdatedAt={dataUpdatedAt}
+                      isFetching={isFetching}
+                    />
+                  </div>
                 </div>
-                <div className='flex items-center gap-4'>
-                  <HealthGauge value={healthPercentage} />
-                  <Badge
-                    variant='outline'
-                    className={`text-sm ${STATUS_BADGE_CLASSES[status]}`}
-                    aria-label={`Estado del backend: ${label}`}
+              </CardHeader>
+              <CardContent>
+                {isError || status === 'offline' ? (
+                  <p
+                    role='status'
+                    className='rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive'
                   >
-                    {label}
-                  </Badge>
-                  <HealthPollTimer
-                    remainingSeconds={remainingSeconds}
-                    dataUpdatedAt={dataUpdatedAt}
-                    isFetching={isFetching}
+                    No se pudo consultar el backend. Las vistas siguen
+                    disponibles; usa «Actualizar» para reintentar.
+                  </p>
+                ) : null}
+                <dl className='grid gap-3 text-sm sm:grid-cols-3'>
+                  <div>
+                    <dt className='text-muted-foreground'>Estado API</dt>
+                    <dd className='font-medium'>
+                      {data?.status ?? 'Sin datos'}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className='text-muted-foreground'>Tiempo activo</dt>
+                    <dd className='font-medium'>
+                      {formatUptime(data?.uptimeSeconds)}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className='text-muted-foreground'>Checks fallidos</dt>
+                    <dd className='font-medium'>
+                      {failedChecks.length
+                        ? failedChecks.join(', ')
+                        : 'Ninguno'}
+                    </dd>
+                  </div>
+                </dl>
+                <div className='mt-4'>
+                  <p className='text-xs text-muted-foreground'>
+                    Tendencia del tiempo activo
+                  </p>
+                  <HealthSparkline
+                    history={history}
+                    isLoading={isLoading}
+                    isError={isError}
                   />
                 </div>
-              </div>
-            </CardHeader>
-            <CardContent>
-              {isError || status === 'offline' ? (
-                <p
-                  role='status'
-                  className='rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive'
-                >
-                  No se pudo consultar el backend. Las vistas siguen disponibles;
-                  usa «Actualizar» para reintentar.
-                </p>
-              ) : null}
-              <dl className='grid gap-3 text-sm sm:grid-cols-3'>
-                <div>
-                  <dt className='text-muted-foreground'>Estado API</dt>
-                  <dd className='font-medium'>{data?.status ?? 'Sin datos'}</dd>
-                </div>
-                <div>
-                  <dt className='text-muted-foreground'>Tiempo activo</dt>
-                  <dd className='font-medium'>{formatUptime(data?.uptimeSeconds)}</dd>
-                </div>
-                <div>
-                  <dt className='text-muted-foreground'>Checks fallidos</dt>
-                  <dd className='font-medium'>
-                    {failedChecks.length ? failedChecks.join(', ') : 'Ninguno'}
-                  </dd>
-                </div>
-              </dl>
-              <div className='mt-4'>
-                <p className='text-xs text-muted-foreground'>
-                  Tendencia del tiempo activo
-                </p>
-                <HealthSparkline
-                  history={history}
-                  isLoading={isLoading}
-                  isError={isError}
-                />
-              </div>
-            </CardContent>
-          </Card>
+              </CardContent>
+            </Card>
+          </SectionItem>
 
-          <div className='grid gap-4 xl:grid-cols-2'>
+          <SectionItem className='grid gap-4 xl:grid-cols-2'>
             <CheckList
               title='Checks críticos'
               description='Si fallan, la API responde 503 y el contenedor se marca unhealthy.'
@@ -267,8 +279,8 @@ export function HealthPage() {
               checkedAt={dataUpdatedAt}
               now={now}
             />
-          </div>
-        </div>
+          </SectionItem>
+        </SectionGroup>
       </Main>
     </>
   )

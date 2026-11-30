@@ -1,10 +1,19 @@
-import { Blocks, Bot, FolderKanban, Server, ServerCog, Settings, Users } from 'lucide-react'
+import {
+  Blocks,
+  Bot,
+  FolderKanban,
+  Server,
+  ServerCog,
+  Settings,
+  Users,
+} from 'lucide-react'
+import { useProfileStore } from '@/stores/profileStore'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Header } from '@/components/layout/header'
 import { HeaderTools } from '@/components/layout/header-tools'
 import { Main } from '@/components/layout/main'
+import { SectionItem } from '@/components/motion/section-transition'
 import { ProfileHeaderBadge } from '@/components/profile-header-badge'
-import { useProfileStore } from '@/stores/profileStore'
 import { AutomationSection } from './components/automation-section'
 import { ConfigSection } from './components/config-section'
 import { FeaturesSection } from './components/features-section'
@@ -22,7 +31,12 @@ export function SettingsPage() {
     s.profiles.find((profile) => profile.id === activeProfileId)
   )
 
-  return <SettingsPageView key={activeProfileId ?? 'none'} profileName={activeProfile?.name} />
+  return (
+    <SettingsPageView
+      key={activeProfileId ?? 'none'}
+      profileName={activeProfile?.name}
+    />
+  )
 }
 
 function SettingsPageView({ profileName }: { profileName?: string }) {
@@ -80,27 +94,42 @@ function SettingsPageView({ profileName }: { profileName?: string }) {
           </TabsList>
 
           <TabsContent value='project' className='space-y-4'>
-            <ConfigSection settings={config} />
+            <SectionItem standalone>
+              <ConfigSection settings={config} />
+            </SectionItem>
           </TabsContent>
 
           <TabsContent value='features' className='space-y-4'>
-            <FeaturesSection settings={features} />
+            <SectionItem standalone>
+              <FeaturesSection settings={features} />
+            </SectionItem>
           </TabsContent>
 
           <TabsContent value='automation' className='space-y-4'>
-            <AutomationSection settings={automation} configProjectPath={config.config.projectPath} />
+            <SectionItem standalone>
+              <AutomationSection
+                settings={automation}
+                configProjectPath={config.config.projectPath}
+              />
+            </SectionItem>
           </TabsContent>
 
           <TabsContent value='profiles' className='space-y-4'>
-            <ProfileAdminSection />
+            <SectionItem standalone>
+              <ProfileAdminSection />
+            </SectionItem>
           </TabsContent>
 
           <TabsContent value='stack' className='space-y-4'>
-            <StackConfigSection />
+            <SectionItem standalone>
+              <StackConfigSection />
+            </SectionItem>
           </TabsContent>
 
           <TabsContent value='system' className='space-y-4'>
-            <SystemSection settings={system} />
+            <SectionItem standalone>
+              <SystemSection settings={system} />
+            </SectionItem>
           </TabsContent>
         </Tabs>
       </Main>

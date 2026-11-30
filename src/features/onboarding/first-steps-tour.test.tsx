@@ -7,7 +7,7 @@ import {
 } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { FirstStepsTour } from './first-steps-tour'
-import { TOUR_MARKER_KEY } from './steps'
+import { TOUR_MARKER_KEY, TOUR_STEPS } from './steps'
 import { TourProvider, useTour } from './tour-provider'
 
 const mocks = vi.hoisted(() => ({
@@ -88,6 +88,22 @@ describe('FirstStepsTour', () => {
     start()
     fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }))
     expect(screen.getByText('Paso 2 de 5')).toBeTruthy()
+  })
+
+  it('muestra un indicador de progreso que avanza con los pasos', () => {
+    renderTour()
+    start()
+    expect(document.querySelectorAll('[data-tour-progress]')).toHaveLength(
+      TOUR_STEPS.length
+    )
+    expect(
+      document.querySelectorAll('[data-tour-progress][data-active="true"]')
+    ).toHaveLength(1)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }))
+    expect(
+      document.querySelectorAll('[data-tour-progress][data-active="true"]')
+    ).toHaveLength(2)
   })
 
   it('muestra el contador, el texto del paso y resalta el objetivo real', async () => {

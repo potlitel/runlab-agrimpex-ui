@@ -7,6 +7,10 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Header } from '@/components/layout/header'
 import { HeaderTools } from '@/components/layout/header-tools'
 import { Main } from '@/components/layout/main'
+import {
+  SectionGroup,
+  SectionItem,
+} from '@/components/motion/section-transition'
 import { ProfileHeaderBadge } from '@/components/profile-header-badge'
 import { DockerActions } from './components/docker-actions'
 import { DockerContainers } from './components/docker-containers'
@@ -75,44 +79,52 @@ function DockerPageView({ profileName }: { profileName?: string }) {
         </div>
       </Header>
       <Main>
-        {docker.unavailable ? (
-          <Card>
-            <CardContent className='p-6 text-sm text-muted-foreground'>
-              El módulo Docker no está disponible para el perfil activo o el
-              acceso fue rechazado. Verifica los feature flags y la
-              configuración.
-            </CardContent>
-          </Card>
-        ) : (
-          <div className='space-y-4'>
-            <div className='grid gap-4 xl:grid-cols-2'>
-              <DockerStatusPanel
-                agentConnection={docker.agentConnection}
-                check={docker.check}
-                checkLoading={docker.checkLoading}
-                checkError={docker.checkError}
-                status={docker.status}
-                statusLoading={docker.statusLoading}
-                statusError={docker.statusError}
-                startingDesktop={docker.startingDesktop}
-                onStartDesktop={docker.startDesktop}
-              />
-              <DockerActions
-                running={docker.running}
-                runningAction={docker.runningAction}
-                stopping={docker.stopping}
-                onRun={docker.runAction}
-                onStop={docker.stop}
-              />
-            </div>
-            <DockerContainers
-              data={docker.containers}
-              loading={docker.containersLoading}
-              error={docker.containersError}
-            />
-            <DockerLogs logs={docker.logs} onClear={docker.clearLogs} />
-          </div>
-        )}
+        <SectionGroup className='space-y-4'>
+          {docker.unavailable ? (
+            <SectionItem>
+              <Card>
+                <CardContent className='p-6 text-sm text-muted-foreground'>
+                  El módulo Docker no está disponible para el perfil activo o el
+                  acceso fue rechazado. Verifica los feature flags y la
+                  configuración.
+                </CardContent>
+              </Card>
+            </SectionItem>
+          ) : (
+            <>
+              <SectionItem className='grid gap-4 xl:grid-cols-2'>
+                <DockerStatusPanel
+                  agentConnection={docker.agentConnection}
+                  check={docker.check}
+                  checkLoading={docker.checkLoading}
+                  checkError={docker.checkError}
+                  status={docker.status}
+                  statusLoading={docker.statusLoading}
+                  statusError={docker.statusError}
+                  startingDesktop={docker.startingDesktop}
+                  onStartDesktop={docker.startDesktop}
+                />
+                <DockerActions
+                  running={docker.running}
+                  runningAction={docker.runningAction}
+                  stopping={docker.stopping}
+                  onRun={docker.runAction}
+                  onStop={docker.stop}
+                />
+              </SectionItem>
+              <SectionItem>
+                <DockerContainers
+                  data={docker.containers}
+                  loading={docker.containersLoading}
+                  error={docker.containersError}
+                />
+              </SectionItem>
+              <SectionItem>
+                <DockerLogs logs={docker.logs} onClear={docker.clearLogs} />
+              </SectionItem>
+            </>
+          )}
+        </SectionGroup>
       </Main>
     </>
   )

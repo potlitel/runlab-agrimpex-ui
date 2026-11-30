@@ -30,6 +30,27 @@ export const staggerContainer: Variants = {
   },
 }
 
+/** Entrada más pausada para páginas completas (tests y reportes). */
+export const sectionStagger: Variants = {
+  hidden: {},
+  show: {
+    transition: {
+      staggerChildren: 0.1,
+      delayChildren: 0.06,
+    },
+  },
+}
+
+export const sectionIn: Variants = {
+  hidden: { opacity: 0, y: 12, scale: 0.985 },
+  show: {
+    opacity: 1,
+    y: 0,
+    scale: 1,
+    transition: { duration: DURATION.slow, ease: EASE_OUT },
+  },
+}
+
 export const fadeUp: Variants = {
   hidden: { opacity: 0, y: 8 },
   show: {

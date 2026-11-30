@@ -1,15 +1,17 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { LayoutDashboard, Workflow } from 'lucide-react'
-import { m, useReducedMotion } from 'motion/react'
 import { useProfileStore } from '@/stores/profileStore'
 import { featuresApi } from '@/lib/api'
-import { fadeUp, staggerContainer } from '@/lib/motion'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Header } from '@/components/layout/header'
 import { HeaderTools } from '@/components/layout/header-tools'
 import { Main } from '@/components/layout/main'
+import {
+  SectionGroup,
+  SectionItem,
+} from '@/components/motion/section-transition'
 import { ProfileHeaderBadge } from '@/components/profile-header-badge'
 import { ExecutionConsole } from './components/execution-console'
 import { LastRunCard } from './components/last-run-card'
@@ -49,9 +51,6 @@ function ExecutionDashboardView({
   const reportsEnabled = featuresQuery.data?.reports !== false
   const featuresError =
     featuresQuery.error instanceof Error ? featuresQuery.error.message : null
-  const reducedMotion = useReducedMotion()
-  const itemVariants = reducedMotion ? undefined : fadeUp
-
   return (
     <>
       <Header fixed>
@@ -75,16 +74,8 @@ function ExecutionDashboardView({
         </div>
       </Header>
       <Main>
-        <m.div
-          className='space-y-4'
-          variants={reducedMotion ? undefined : staggerContainer}
-          initial={reducedMotion ? false : 'hidden'}
-          animate={reducedMotion ? false : 'show'}
-        >
-          <m.div
-            variants={itemVariants}
-            className='flex flex-col gap-3 rounded-lg border border-dashed bg-muted/20 px-4 py-3 sm:flex-row sm:items-center sm:justify-between'
-          >
+        <SectionGroup className='space-y-4'>
+          <SectionItem className='flex flex-col gap-3 rounded-lg border border-dashed bg-muted/20 px-4 py-3 sm:flex-row sm:items-center sm:justify-between'>
             <div className='flex items-center gap-2 text-sm text-muted-foreground'>
               <Workflow className='size-4 text-primary' />
               <span>
@@ -95,15 +86,15 @@ function ExecutionDashboardView({
             <Button variant='outline' size='sm' asChild>
               <Link to='/live-flow'>Ver flujo en vivo</Link>
             </Button>
-          </m.div>
-          <m.div variants={itemVariants}>
+          </SectionItem>
+          <SectionItem>
             <ProjectContextCard
               profileId={profileId}
               lastRunOptions={execution.lastRunOptions}
               compact
             />
-          </m.div>
-          <m.div variants={itemVariants}>
+          </SectionItem>
+          <SectionItem>
             <LastRunCard
               reportId={execution.reportId}
               timestamp={execution.reportTimestamp}
@@ -114,8 +105,8 @@ function ExecutionDashboardView({
               featuresError={featuresError}
               profileName={profileName}
             />
-          </m.div>
-          <m.div variants={itemVariants}>
+          </SectionItem>
+          <SectionItem>
             <ExecutionConsole
               logs={execution.logs}
               progress={execution.progress}
@@ -128,8 +119,8 @@ function ExecutionDashboardView({
               onRetry={execution.refresh}
               onClear={execution.clearLogs}
             />
-          </m.div>
-          <m.div variants={itemVariants}>
+          </SectionItem>
+          <SectionItem>
             <ResultsTable
               results={execution.results}
               reportId={execution.reportId}
@@ -137,8 +128,8 @@ function ExecutionDashboardView({
               error={execution.error}
               onRetry={execution.refresh}
             />
-          </m.div>
-        </m.div>
+          </SectionItem>
+        </SectionGroup>
       </Main>
     </>
   )

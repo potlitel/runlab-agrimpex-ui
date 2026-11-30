@@ -30,3 +30,7 @@
 ## 6. Corrección de regresión de navegación
 
 - [x] 6.1 Montar `TourProvider` y `FirstStepsTour` en el root route (persistente entre rutas) en lugar de `AuthenticatedLayout`, y evitar navegación automática cuando el recorrido está cerrado o cuando el usuario navega por su cuenta; verificado con un test de avance de paso, con `npm run build`/`npm run lint`/`npm run test` y con un recorrido Playwright real de los cinco pasos en `:3002` (sidebar navega a `/reports`, «Siguiente» pasa a «Paso 2 de 5» y el recorrido llega al paso 5).
+
+## 7. Animaciones entre pasos
+
+- [x] 7.1 Añadir indicador de progreso animado de cinco segmentos, transición direccional del contenido (adelante/atrás), microinteracción en «Siguiente» y pulso del resaltado, respetando `prefers-reduced-motion`; los providers `MotionConfig`/`LazyMotion` suben al root route para que el popover del tour (fuera de `AuthenticatedLayout`) tenga motor de animación; verificado con un test del indicador de progreso, `npm run build`/`npm run lint`/`npm run test` y un recorrido Playwright real en `:3002` (contenido visible en cada paso, `tour-highlight-pulse` activo y `none` con movimiento reducido).

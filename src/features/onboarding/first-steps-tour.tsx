@@ -7,7 +7,8 @@ import {
 } from 'react'
 import { Link, useLocation, useNavigate } from '@tanstack/react-router'
 import { ExternalLink, RotateCcw, X } from 'lucide-react'
-import { useReducedMotion } from 'motion/react'
+import { m, useReducedMotion } from 'motion/react'
+import { DURATION, EASE_OUT, SPRING_SOFT } from '@/lib/motion'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
@@ -105,6 +106,17 @@ export function FirstStepsTour() {
   const { stepIndex, currentStep, open, next, previous, close, returnFocus } =
     tour
   const isLast = stepIndex === TOUR_STEPS.length - 1
+  const [direction, setDirection] = useState(1)
+
+  function handleNext() {
+    setDirection(1)
+    next()
+  }
+
+  function handlePrevious() {
+    setDirection(-1)
+    previous()
+  }
 
   useEffect(() => {
     if (!target) return
@@ -203,10 +215,45 @@ export function FirstStepsTour() {
           returnFocus()
         }}
       >
+        <div className='mb-3 flex gap-1' aria-hidden='true'>
+          {TOUR_STEPS.map((step, index) => (
+            <m.span
+              key={step.id}
+              data-tour-progress=''
+              data-active={index <= stepIndex ? 'true' : 'false'}
+              className='h-1 flex-1 rounded-full bg-primary'
+              style={{ originX: 0 }}
+              initial={false}
+              animate={{
+                scaleX: index <= stepIndex ? 1 : 0,
+                opacity: index <= stepIndex ? 1 : 0.3,
+              }}
+              transition={
+                reducedMotion
+                  ? { duration: 0 }
+                  : {
+                      duration: DURATION.base,
+                      ease: EASE_OUT,
+                      delay: index * 0.035,
+                    }
+              }
+            />
+          ))}
+        </div>
         <div className='flex items-center justify-between gap-2'>
-          <span className='text-xs font-semibold text-primary'>
+          <m.span
+            key={stepIndex}
+            initial={reducedMotion ? false : { opacity: 0, x: direction * 18 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={
+              reducedMotion
+                ? { duration: 0 }
+                : { duration: DURATION.base, ease: EASE_OUT }
+            }
+            className='text-xs font-semibold text-primary'
+          >
             Paso {stepIndex + 1} de {TOUR_STEPS.length}
-          </span>
+          </m.span>
           <Button
             size='icon'
             variant='ghost'
@@ -217,25 +264,36 @@ export function FirstStepsTour() {
             <X className='size-4' />
           </Button>
         </div>
-        <h2 className='mt-1 text-sm font-semibold'>{currentStep.title}</h2>
-        <p className='mt-2 text-sm leading-relaxed text-muted-foreground'>
-          {currentStep.body}
-        </p>
-        {currentStep.link ? (
-          <Link
-            to={currentStep.link.to}
-            onClick={close}
-            className='mt-3 inline-flex items-center gap-1 text-xs font-medium text-primary underline-offset-4 hover:underline'
-          >
-            {currentStep.link.label}
-            <ExternalLink className='size-3' aria-hidden='true' />
-          </Link>
-        ) : null}
+        <m.div
+          key={stepIndex}
+          initial={reducedMotion ? false : { opacity: 0, x: direction * 18 }}
+          animate={{ opacity: 1, x: 0 }}
+          transition={
+            reducedMotion
+              ? { duration: 0 }
+              : { duration: DURATION.base, ease: EASE_OUT }
+          }
+        >
+          <h2 className='mt-1 text-sm font-semibold'>{currentStep.title}</h2>
+          <p className='mt-2 text-sm leading-relaxed text-muted-foreground'>
+            {currentStep.body}
+          </p>
+          {currentStep.link ? (
+            <Link
+              to={currentStep.link.to}
+              onClick={close}
+              className='mt-3 inline-flex items-center gap-1 text-xs font-medium text-primary underline-offset-4 hover:underline'
+            >
+              {currentStep.link.label}
+              <ExternalLink className='size-3' aria-hidden='true' />
+            </Link>
+          ) : null}
+        </m.div>
         <div className='mt-4 flex items-center justify-between gap-2'>
           <Button
             size='sm'
             variant='ghost'
-            onClick={previous}
+            onClick={handlePrevious}
             disabled={stepIndex === 0}
           >
             Anterior
@@ -244,9 +302,16 @@ export function FirstStepsTour() {
             <Button size='sm' variant='ghost' onClick={close}>
               Omitir
             </Button>
-            <Button size='sm' onClick={next}>
-              {isLast ? 'Finalizar' : 'Siguiente'}
-            </Button>
+            <m.div
+              className='inline-flex'
+              whileHover={reducedMotion ? undefined : { scale: 1.04 }}
+              whileTap={reducedMotion ? undefined : { scale: 0.97 }}
+              transition={SPRING_SOFT}
+            >
+              <Button size='sm' onClick={handleNext}>
+                {isLast ? 'Finalizar' : 'Siguiente'}
+              </Button>
+            </m.div>
           </div>
         </div>
       </PopoverContent>
