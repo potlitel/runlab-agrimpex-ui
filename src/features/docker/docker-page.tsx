@@ -1,5 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import { Container, ExternalLink, RefreshCw, Workflow } from 'lucide-react'
+import { useProfileStore } from '@/stores/profileStore'
 import { dockerApi } from '@/lib/api'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -7,7 +8,6 @@ import { Header } from '@/components/layout/header'
 import { HeaderTools } from '@/components/layout/header-tools'
 import { Main } from '@/components/layout/main'
 import { ProfileHeaderBadge } from '@/components/profile-header-badge'
-import { useProfileStore } from '@/stores/profileStore'
 import { DockerActions } from './components/docker-actions'
 import { DockerContainers } from './components/docker-containers'
 import { DockerLogs } from './components/docker-logs'
@@ -46,7 +46,12 @@ function DockerPageView({ profileName }: { profileName?: string }) {
           </div>
           <div className='ms-auto flex items-center gap-2'>
             <ProfileHeaderBadge profileName={profileName} />
-            <Button size='sm' variant='outline' asChild>
+            <Button
+              size='sm'
+              variant='outline'
+              data-tour-step='docker-agent'
+              asChild
+            >
               <Link to='/agent-flow'>
                 <Workflow className='size-4' /> Flujo del agente
               </Link>
@@ -56,7 +61,11 @@ function DockerPageView({ profileName }: { profileName?: string }) {
             </Button>
             {docker.status?.hasReport ? (
               <Button size='sm' variant='outline' asChild>
-                <a href={dockerApi.reportUrl()} target='_blank' rel='noreferrer'>
+                <a
+                  href={dockerApi.reportUrl()}
+                  target='_blank'
+                  rel='noreferrer'
+                >
                   <ExternalLink className='size-4' /> Reporte
                 </a>
               </Button>
@@ -69,8 +78,9 @@ function DockerPageView({ profileName }: { profileName?: string }) {
         {docker.unavailable ? (
           <Card>
             <CardContent className='p-6 text-sm text-muted-foreground'>
-              El módulo Docker no está disponible para el perfil activo o el acceso fue
-              rechazado. Verifica los feature flags y la configuración.
+              El módulo Docker no está disponible para el perfil activo o el
+              acceso fue rechazado. Verifica los feature flags y la
+              configuración.
             </CardContent>
           </Card>
         ) : (

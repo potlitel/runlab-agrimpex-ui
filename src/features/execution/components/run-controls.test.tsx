@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { TestTree } from '@/types/contract'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { RunControls } from './run-controls'
 
@@ -84,6 +84,17 @@ describe('RunControls', () => {
         .getByRole('button', { name: 'Abortando…' })
         .hasAttribute('disabled')
     ).toBe(true)
+  })
+
+  it('muestra ayuda sobre la prioridad de entorno sin iniciar el recorrido', () => {
+    renderControls()
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Ayuda sobre fuentes de entorno' })
+    )
+    expect(
+      screen.getByText(/tiene prioridad sobre el «Archivo .env del proyecto»/)
+    ).toBeTruthy()
+    expect(screen.queryByText('Paso 1 de 5')).toBeNull()
   })
 
   it('alterna la pista de selección sin dejar nodos en salida', () => {

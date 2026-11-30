@@ -20,6 +20,7 @@ import {
 import { Separator } from '@/components/ui/separator'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
+import { LearnMore } from '@/components/learn-more'
 import { AnimatedNumber } from '@/components/motion/animated-number'
 import type { RunOptions } from '../use-execution'
 
@@ -105,7 +106,7 @@ export function RunControls({
   }
 
   return (
-    <Card className='h-fit'>
+    <Card data-tour-step='run-controls' className='h-fit'>
       <CardHeader className='border-b pb-4'>
         <CardTitle>Configuración de corrida</CardTitle>
         <p className='mt-1 text-sm text-muted-foreground'>
@@ -161,7 +162,19 @@ export function RunControls({
 
           <div className='space-y-3 rounded-md border p-3'>
             <div className='space-y-1.5'>
-              <Label htmlFor='run-env-source'>Fuente de variables</Label>
+              <div className='flex items-center gap-2'>
+                <Label htmlFor='run-env-source'>Fuente de variables</Label>
+                <LearnMore
+                  triggerProps={{
+                    'aria-label': 'Ayuda sobre fuentes de entorno',
+                  }}
+                >
+                  El «Entorno guardado del perfil» tiene prioridad sobre el
+                  «Archivo .env del proyecto» cuando ambos están disponibles.
+                  Con «Por defecto del proyecto» se usa el entorno del proyecto;
+                  los parámetros KEY=VALUE de abajo se combinan al ejecutar.
+                </LearnMore>
+              </div>
               <Select
                 value={envSource}
                 onValueChange={(value) => setEnvSource(value as EnvSource)}
@@ -236,8 +249,7 @@ export function RunControls({
             )}
 
             <p className='text-xs text-muted-foreground'>
-              El entorno guardado tiene prioridad sobre el archivo .env si ambos
-              aplican. Los parámetros definidos abajo se combinan al ejecutar.
+              Los parámetros definidos abajo se combinan al ejecutar.
             </p>
           </div>
 

@@ -2,10 +2,9 @@ import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Check, ChevronsUpDown, Loader2, Settings2 } from 'lucide-react'
 import { toast } from 'sonner'
-import { ProfileAvatar } from '@/components/profile-avatar'
+import { profileStore, useProfileStore } from '@/stores/profileStore'
 import { profileAdminApi } from '@/lib/api'
 import { cn } from '@/lib/utils'
-import { profileStore, useProfileStore } from '@/stores/profileStore'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -20,6 +19,7 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from '@/components/ui/sidebar'
+import { ProfileAvatar } from '@/components/profile-avatar'
 import { ProfileManagerDialog } from './profile-manager-dialog'
 
 function errorMessage(error: unknown) {
@@ -64,6 +64,7 @@ export function ProfileSwitcher() {
             <DropdownMenuTrigger asChild>
               <SidebarMenuButton
                 size='lg'
+                data-tour-step='profile'
                 className='data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground'
               >
                 <ProfileAvatar
@@ -155,7 +156,9 @@ export function ProfileSwitcher() {
               {error && (
                 <DropdownMenuItem
                   onClick={() =>
-                    void queryClient.invalidateQueries({ queryKey: ['profiles'] })
+                    void queryClient.invalidateQueries({
+                      queryKey: ['profiles'],
+                    })
                   }
                 >
                   Reintentar carga

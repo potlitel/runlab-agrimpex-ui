@@ -6,23 +6,26 @@ import { Toaster } from '@/components/ui/sonner'
 import { NavigationProgress } from '@/components/navigation-progress'
 import { GeneralError } from '@/features/errors/general-error'
 import { NotFoundError } from '@/features/errors/not-found-error'
+import { FirstStepsTour } from '@/features/onboarding/first-steps-tour'
+import { TourProvider } from '@/features/onboarding/tour-provider'
 
 export const Route = createRootRouteWithContext<{
   queryClient: QueryClient
 }>()({
   component: () => {
     return (
-      <>
+      <TourProvider>
         <NavigationProgress />
         <Outlet />
         <Toaster duration={5000} />
+        <FirstStepsTour />
         {import.meta.env.MODE === 'development' && (
           <>
             <ReactQueryDevtools buttonPosition='bottom-left' />
             <TanStackRouterDevtools position='bottom-right' />
           </>
         )}
-      </>
+      </TourProvider>
     )
   },
   notFoundComponent: NotFoundError,

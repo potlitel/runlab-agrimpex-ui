@@ -109,6 +109,7 @@ export function TestExplorer({
             <Button
               size='sm'
               variant='outline'
+              data-tour-step='catalog-refresh'
               onClick={onRefresh}
               disabled={loading}
               title='Refrescar catálogo desde el projectPath configurado (recolección Playwright)'
@@ -298,7 +299,7 @@ export function TestExplorer({
                                 >
                                   {id.split('::').slice(1).join(' › ') || id}
                                 </span>
-                                <p className='mt-0.5 whitespace-normal break-words text-xs leading-relaxed text-muted-foreground'>
+                                <p className='mt-0.5 text-xs leading-relaxed break-words whitespace-normal text-muted-foreground'>
                                   {tree?.descriptions?.[id]?.trim() ||
                                     'Sin descripción'}
                                 </p>
