@@ -1,5 +1,7 @@
 import { RefreshCw, Variable } from 'lucide-react'
+import { useQuery } from '@tanstack/react-query'
 import { useProfileStore } from '@/stores/profileStore'
+import { testsApi } from '@/lib/api'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -24,13 +26,27 @@ export function EnvironmentPage() {
   return (
     <EnvironmentPageView
       key={activeProfileId ?? 'none'}
+      profileId={activeProfileId}
       profileName={activeProfile?.name}
     />
   )
 }
 
-function EnvironmentPageView({ profileName }: { profileName?: string }) {
+function EnvironmentPageView({
+  profileId,
+  profileName,
+}: {
+  profileId: string | null
+  profileName?: string
+}) {
   const env = useEnvironment()
+  const testsQuery = useQuery({
+    queryKey: ['tests', profileId, 'cached'],
+    queryFn: () => testsApi.cached(),
+    enabled: !!profileId,
+    retry: false,
+  })
+  const playwrightProjects = testsQuery.data?.projects ?? []
 
   return (
     <>
@@ -68,6 +84,30 @@ function EnvironmentPageView({ profileName }: { profileName?: string }) {
       </Header>
       <Main>
         <SectionGroup className='space-y-4'>
+          <SectionItem>
+            <Card>
+              <CardContent className='space-y-2 p-4'>
+                <h2 className='text-sm font-medium'>Proyecto(s) especificado(s)</h2>
+                {playwrightProjects.length > 0 ? (
+                  <ul className='flex flex-wrap gap-2 text-sm'>
+                    {playwrightProjects.map((project) => (
+                      <li
+                        key={project}
+                        className='rounded-md border px-2 py-1 font-mono text-xs'
+                      >
+                        {project}
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className='text-sm text-muted-foreground'>
+                    No hay proyectos Playwright en el catálogo. Actualiza el
+                    catálogo en Tests.
+                  </p>
+                )}
+              </CardContent>
+            </Card>
+          </SectionItem>
           {env.unavailable ? (
             <SectionItem>
               <Card>
