@@ -22,6 +22,7 @@ import type {
   ProgressPayload,
   ScheduleLogPayload,
   ScheduleRunPayload,
+  RuntimeAppsStatusPayload,
   SystemUpdateEventPayload,
   TestCompletedPayload,
   TestOutputPayload,
@@ -186,6 +187,13 @@ export function useSocket(profileId?: string | null) {
     return subscribe('system:update', handler)
   }, [])
 
+  const onRuntimeAppsStatus = useCallback(
+    (handler: Handler<RuntimeAppsStatusPayload>) => {
+      return subscribe('runtime:apps-status', handler)
+    },
+    []
+  )
+
   return useMemo(
     () => ({
       connect,
@@ -199,6 +207,7 @@ export function useSocket(profileId?: string | null) {
       onEnv,
       onSchedule,
       onProfileStatus,
+      onRuntimeAppsStatus,
       onSystem,
       socket: getRawSocket(),
     }),
@@ -213,6 +222,7 @@ export function useSocket(profileId?: string | null) {
       onEnv,
       onSchedule,
       onProfileStatus,
+      onRuntimeAppsStatus,
       onSystem,
     ]
   )

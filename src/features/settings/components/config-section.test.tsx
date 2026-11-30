@@ -68,6 +68,12 @@ vi.mock('@/components/ui/select', async () => {
   }
 })
 
+vi.mock('@/lib/api', () => ({
+  configApi: {
+    validate: vi.fn().mockResolvedValue({ valid: false, reason: 'Path does not exist' }),
+  },
+}))
+
 import { ConfigSection } from './config-section'
 
 function makeSettings(config: Config, onSave: (payload: Config) => void) {

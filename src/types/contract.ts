@@ -92,6 +92,69 @@ export interface EvidenceConfig {
   scale?: ScreenshotScale
 }
 
+// ── Aplicaciones bajo prueba (runtime) ────────────────────────────────────
+export type RuntimeAppStatus =
+  | 'not-configured'
+  | 'unknown'
+  | 'starting'
+  | 'running'
+  | 'down'
+
+export type RuntimeAppHealthExpected = 'http' | '2xx' | 'json'
+
+export type RuntimeAppSource = 'profile' | 'remote-agent' | 'config-error'
+
+/** Configuración explícita por perfil; nunca se infiere de `projectPath`. */
+export interface RuntimeApp {
+  id: string
+  name: string
+  cwd?: string
+  healthUrl: string
+  startCommand?: string[]
+  stopCommand?: string[] | null
+  autoStart?: boolean
+  healthExpected?: RuntimeAppHealthExpected
+  startTimeoutMs?: number
+  [key: string]: unknown
+}
+
+/** Estado público: nunca incluye variables de entorno, tokens ni secretos. */
+export interface RuntimeAppStatusInfo {
+  id: string
+  name: string
+  healthUrl: string
+  status: RuntimeAppStatus
+  checkedAt?: string
+  lastRunningAt?: string | null
+  lastError?: string
+  managed: boolean
+  pid?: number | null
+  source: RuntimeAppSource
+  autoStart?: boolean
+  healthExpected?: RuntimeAppHealthExpected
+  [key: string]: unknown
+}
+
+export interface RuntimeAppsSnapshot {
+  profileId: string
+  checkedAt: string | null
+  allRunning: boolean
+  allConfigured: boolean
+  apps: RuntimeAppStatusInfo[]
+  [key: string]: unknown
+}
+
+export interface RuntimeAppsActionResult {
+  ok: boolean
+  id?: string
+  status?: number
+  reason?: string
+  message?: string
+  snapshot?: RuntimeAppsSnapshot
+  results?: Record<string, { ok: boolean; reason?: string }>
+  [key: string]: unknown
+}
+
 export interface Config {
   projectPath?: string
   workstationId?: string
@@ -104,6 +167,9 @@ export interface Config {
   jsonDataPath?: string
   projectFeatures?: ProjectFeatures
   evidence?: EvidenceConfig
+  runtimeApps?: RuntimeApp[]
+  waitForApps?: boolean
+  requireApps?: boolean
   [key: string]: unknown
 }
 
@@ -143,6 +209,8 @@ export interface TestTree {
   total: number
   projects: string[]
   descriptions?: Record<string, string>
+  /** Mapa testId -> proyectos Playwright donde aparece (aditivo, sin romper IDs). */
+  testProjects?: Record<string, string[]>
   errorFiles?: unknown
   [key: string]: unknown
 }
@@ -157,6 +225,9 @@ export interface TestRunRequest {
   project?: string
   grep?: string
   workers?: number | string
+  waitForApps?: boolean
+  requireApps?: boolean
+  autoStart?: boolean
   [key: string]: unknown
 }
 
@@ -421,6 +492,9 @@ export interface Schedule {
   project?: string
   grep?: string
   workers?: number | string
+  waitForApps?: boolean
+  requireApps?: boolean
+  autoStart?: boolean
   params?: Record<string, string>
   paramsByTest?: Record<string, Record<string, string>>
   lastRun?: string | null
@@ -663,6 +737,9 @@ export interface SocketProfilePayload {
   profileId: string
   [key: string]: unknown
 }
+
+/** `runtime:apps-status`: el mismo snapshot que GET /api/runtime/apps/status. */
+export type RuntimeAppsStatusPayload = RuntimeAppsSnapshot
 
 export interface ExecutionStartedPayload extends SocketProfilePayload {
   total: number

@@ -194,4 +194,36 @@ describe('TestExplorer', () => {
     expect(screen.getByText(/Sin selección/)).toBeTruthy()
     expect(screen.queryByText('seleccionados')).toBeNull()
   })
+
+  it('muestra badges de proyecto y filtra el catálogo por proyecto', () => {
+    const projectTree: TestTree = {
+      total: 2,
+      projects: ['chromium', 'logistic'],
+      files: {
+        'tests/a.spec.ts': [
+          'tests/a.spec.ts::chromium › uno',
+          'tests/a.spec.ts::logistic › uno',
+        ],
+      },
+      descriptions: {},
+      testProjects: {
+        'tests/a.spec.ts::chromium › uno': ['chromium'],
+        'tests/a.spec.ts::logistic › uno': ['logistic'],
+      },
+    }
+
+    renderExplorer({ tree: projectTree })
+    expect(screen.getByText('chromium › uno')).toBeTruthy()
+    expect(screen.getByText('logistic › uno')).toBeTruthy()
+    expect(screen.getAllByText('chromium').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('logistic').length).toBeGreaterThan(0)
+
+    const filter = screen.getByLabelText('Filtrar por proyecto Playwright')
+    fireEvent.click(filter)
+    fireEvent.click(screen.getByRole('option', { name: 'logistic' }))
+
+    expect(screen.queryByText('chromium › uno')).toBeNull()
+    expect(screen.getByText('logistic › uno')).toBeTruthy()
+    expect(screen.getByText(/1 visibles/)).toBeTruthy()
+  })
 })

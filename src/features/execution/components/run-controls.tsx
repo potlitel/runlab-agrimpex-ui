@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import type { TestTree } from '@/types/contract'
 import { Play, Square } from 'lucide-react'
@@ -33,6 +33,8 @@ type RunControlsProps = {
   onRun: (options: RunOptions) => void
   onAbort: () => void
   parseParams: (text: string) => Record<string, string>
+  /** Proyecto sugerido desde el filtro del catálogo; se aplica al seleccionar tests. */
+  preferredProject?: string
 }
 
 type EnvSource = 'none' | 'file' | 'saved'
@@ -46,6 +48,7 @@ export function RunControls({
   onRun,
   onAbort,
   parseParams,
+  preferredProject,
 }: RunControlsProps) {
   const activeProfileId = useProfileStore((s) => s.activeProfileId)
   const [project, setProject] = useState<string | null>(null)
@@ -55,6 +58,9 @@ export function RunControls({
   const [envFile, setEnvFile] = useState('')
   const [profileName, setProfileName] = useState('')
   const [useDocker, setUseDocker] = useState(false)
+  const [waitForApps, setWaitForApps] = useState(false)
+  const [requireApps, setRequireApps] = useState(false)
+  const [autoStartApps, setAutoStartApps] = useState(false)
   const [paramsText, setParamsText] = useState('')
 
   const filesQuery = useQuery({
@@ -112,6 +118,16 @@ export function RunControls({
       ? projects.join(', ')
       : 'Ningún proyecto ejecutable'
 
+  useEffect(() => {
+    if (!preferredProject) return
+    if (selected.length === 0) return
+    if (!projects.includes(preferredProject)) return
+    const timer = setTimeout(() => {
+      setProject((current) => (current === preferredProject ? current : preferredProject))
+    }, 0)
+    return () => clearTimeout(timer)
+  }, [preferredProject, selected.length, projects])
+
   function handleSubmit(event: React.FormEvent) {
     event.preventDefault()
     if (!projectValue) return
@@ -125,6 +141,9 @@ export function RunControls({
       envFile: resolvedEnvFile || undefined,
       useDocker,
       params: Object.keys(params).length ? params : undefined,
+      waitForApps,
+      requireApps,
+      autoStart: autoStartApps,
     })
   }
 
@@ -317,6 +336,25 @@ export function RunControls({
             <p className='text-xs text-muted-foreground'>
               Una variable por línea; se envían como `params`.
             </p>
+          </div>
+
+          <div className='space-y-2 rounded-md border p-3'>
+            <p className='text-sm font-medium'>Aplicaciones bajo prueba</p>
+            <p className='text-xs text-muted-foreground'>
+              Opcional. No confunde apps bajo prueba con proyectos Playwright.
+            </p>
+            <label className='flex cursor-pointer items-center justify-between gap-2 text-sm'>
+              <span>Esperar aplicaciones antes de ejecutar</span>
+              <Switch checked={waitForApps} onCheckedChange={setWaitForApps} />
+            </label>
+            <label className='flex cursor-pointer items-center justify-between gap-2 text-sm'>
+              <span>Requerir aplicaciones listas</span>
+              <Switch checked={requireApps} onCheckedChange={setRequireApps} disabled={!waitForApps} />
+            </label>
+            <label className='flex cursor-pointer items-center justify-between gap-2 text-sm'>
+              <span>Auto-iniciar aplicaciones gestionadas</span>
+              <Switch checked={autoStartApps} onCheckedChange={setAutoStartApps} disabled={!waitForApps} />
+            </label>
           </div>
 
           <div className='rounded-md border p-3 text-sm' data-testid='run-scope'>

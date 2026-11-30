@@ -25,6 +25,13 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { ScrollArea } from '@/components/ui/scroll-area'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { AnimatedNumber } from '@/components/motion/animated-number'
 import { TestFileDialog } from './test-file-dialog'
 
@@ -55,6 +62,8 @@ type TestExplorerProps = {
   onRefresh: () => void
   projectConfigured?: boolean
   collecting?: boolean
+  projectFilter?: string
+  onProjectFilterChange?: (value: string) => void
 }
 
 export function TestExplorer({
@@ -68,29 +77,58 @@ export function TestExplorer({
   onRefresh,
   projectConfigured = true,
   collecting = false,
+  projectFilter: controlledProjectFilter,
+  onProjectFilterChange,
 }: TestExplorerProps) {
   const [query, setQuery] = useState('')
   const [fileToView, setFileToView] = useState<string | null>(null)
+  const [internalProjectFilter, setInternalProjectFilter] = useState<string>('all')
+  const projectFilter = controlledProjectFilter ?? internalProjectFilter
+  const setProjectFilter = (value: string) => {
+    if (controlledProjectFilter === undefined) setInternalProjectFilter(value)
+    onProjectFilterChange?.(value)
+  }
+
+  const projectOptions = (() => {
+    const fromTree = Array.isArray(tree?.projects) ? tree.projects : []
+    if (fromTree.length > 0) return fromTree
+    const fromMap = new Set<string>()
+    for (const projects of Object.values(tree?.testProjects ?? {})) {
+      for (const name of projects ?? []) {
+        if (name) fromMap.add(name)
+      }
+    }
+    return Array.from(fromMap)
+  })()
 
   const files = useMemo(() => {
     const entries = Object.entries(tree?.files ?? {})
-    if (!query.trim()) return entries
     const needle = query.trim().toLowerCase()
     return entries
       .map(
         ([file, ids]) =>
           [
             file,
-            ids.filter(
-              (id) =>
+            ids.filter((id) => {
+              if (projectFilter !== 'all') {
+                const hasProjectMap =
+                  !!tree?.testProjects && Object.keys(tree.testProjects).length > 0
+                if (hasProjectMap) {
+                  const projects = tree.testProjects?.[id] ?? []
+                  if (!projects.includes(projectFilter)) return false
+                }
+              }
+              if (!needle) return true
+              return (
                 id.toLowerCase().includes(needle) ||
                 file.toLowerCase().includes(needle) ||
                 (tree?.descriptions?.[id] ?? '').toLowerCase().includes(needle)
-            ),
+              )
+            }),
           ] as const
       )
       .filter(([, ids]) => ids.length > 0)
-  }, [tree, query])
+  }, [tree, query, projectFilter])
 
   const visibleCount = files.reduce((total, [, ids]) => total + ids.length, 0)
   const selectedSet = useMemo(() => new Set(selected), [selected])
@@ -148,15 +186,42 @@ export function TestExplorer({
             </Button>
           </div>
         </div>
-        <div className='relative'>
-          <Search className='absolute start-2 top-1/2 size-4 -translate-y-1/2 text-muted-foreground' />
-          <Input
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder='Buscar test, archivo o descripción…'
-            className='h-8 ps-8'
-          />
+        <div className='flex flex-col gap-2 sm:flex-row'>
+          <div className='relative min-w-0 flex-1'>
+            <Search className='absolute start-2 top-1/2 size-4 -translate-y-1/2 text-muted-foreground' />
+            <Input
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder='Buscar test, archivo o descripción…'
+              className='h-8 ps-8'
+            />
+          </div>
+          {projectOptions.length > 0 ? (
+            <Select value={projectFilter} onValueChange={setProjectFilter}>
+              <SelectTrigger
+                className='h-8 w-full sm:w-[220px]'
+                aria-label='Filtrar por proyecto Playwright'
+              >
+                <SelectValue placeholder='Todos los proyectos' />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value='all'>Todos los proyectos</SelectItem>
+                {projectOptions.map((name) => (
+                  <SelectItem key={name} value={name}>
+                    {name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          ) : null}
         </div>
+        {projectFilter !== 'all' &&
+        (!tree?.testProjects || Object.keys(tree.testProjects).length === 0) ? (
+          <p className='text-xs text-amber-600 dark:text-amber-400'>
+            El catálogo actual no incluye mapeo test↔proyecto. Pulsa «Actualizar» para
+            recolectarlo y habilitar el filtro por proyecto.
+          </p>
+        ) : null}
         <div className='flex items-start gap-2 rounded-md border border-sky-500/20 bg-sky-500/5 p-2.5 text-xs text-muted-foreground'>
           <Info className='mt-0.5 size-4 shrink-0 text-sky-600 dark:text-sky-400' />
           <p>
@@ -279,10 +344,11 @@ export function TestExplorer({
                 />
               ) : null}
               <CatalogList
-                key={`${query}|${visibleCount}|${tree?.total ?? 0}`}
+                key={`${query}|${projectFilter}|${visibleCount}|${tree?.total ?? 0}`}
                 files={files}
                 total={visibleCount}
                 descriptions={tree?.descriptions}
+                testProjects={tree?.testProjects}
                 selectedSet={selectedSet}
                 onToggleTest={onToggleTest}
                 onToggleFile={onToggleFile}
@@ -353,6 +419,7 @@ type CatalogListProps = {
   files: FileGroup[]
   total: number
   descriptions?: Record<string, string>
+  testProjects?: Record<string, string[]>
   selectedSet: Set<string>
   onToggleTest: (id: string) => void
   onToggleFile: (ids: string[], checked: boolean) => void
@@ -367,6 +434,7 @@ function CatalogList({
   files,
   total,
   descriptions,
+  testProjects,
   selectedSet,
   onToggleTest,
   onToggleFile,
@@ -462,12 +530,23 @@ function CatalogList({
                     />
                     <ChevronRight className='mt-0.5 size-3 shrink-0 text-muted-foreground' />
                     <div className='min-w-0 flex-1'>
-                      <span
-                        className='block truncate font-mono text-xs text-muted-foreground'
-                        title={id}
-                      >
-                        {id.split('::').slice(1).join(' › ') || id}
-                      </span>
+                      <div className='flex flex-wrap items-center gap-1.5'>
+                        <span
+                          className='block min-w-0 truncate font-mono text-xs text-muted-foreground'
+                          title={id}
+                        >
+                          {id.split('::').slice(1).join(' › ') || id}
+                        </span>
+                        {(testProjects?.[id] ?? []).map((projectName) => (
+                          <Badge
+                            key={projectName}
+                            variant='outline'
+                            className='h-5 px-1.5 text-[10px] font-normal'
+                          >
+                            {projectName}
+                          </Badge>
+                        ))}
+                      </div>
                       <p className='mt-0.5 text-xs leading-relaxed break-words whitespace-normal text-muted-foreground'>
                         {descriptions?.[id]?.trim() || 'Sin descripción'}
                       </p>

@@ -51,6 +51,9 @@ export type ScheduleFormValues = {
   testIds: string[]
   repeat: number
   useDocker: boolean
+  waitForApps: boolean
+  requireApps: boolean
+  autoStart: boolean
   project: string
   grep: string
   workers: string
@@ -67,6 +70,9 @@ function defaultsFrom(schedule?: Schedule | null): ScheduleFormValues {
     testIds: schedule?.testIds ?? [],
     repeat: Math.max(1, Number(schedule?.repeat ?? 1)),
     useDocker: !!schedule?.useDocker,
+    waitForApps: !!schedule?.waitForApps,
+    requireApps: !!schedule?.requireApps,
+    autoStart: !!schedule?.autoStart,
     project: typeof schedule?.project === 'string' ? schedule.project : '',
     grep: typeof schedule?.grep === 'string' ? schedule.grep : '',
     workers:
@@ -117,6 +123,9 @@ function ScheduleFormInner({
   const [testIds, setTestIds] = useState<string[]>(initial.testIds)
   const [repeat, setRepeat] = useState(String(initial.repeat))
   const [useDocker, setUseDocker] = useState(initial.useDocker)
+  const [waitForApps, setWaitForApps] = useState(initial.waitForApps)
+  const [requireApps, setRequireApps] = useState(initial.requireApps)
+  const [autoStartApps, setAutoStartApps] = useState(initial.autoStart)
   const [project, setProject] = useState(initial.project)
   const [grep, setGrep] = useState(initial.grep)
   const [workers, setWorkers] = useState(initial.workers)
@@ -181,6 +190,9 @@ function ScheduleFormInner({
       testIds,
       repeat: Math.max(1, Number(repeat) || 1),
       useDocker,
+      waitForApps,
+      requireApps,
+      autoStart: autoStartApps,
       ...(resolvedProject ? { project: resolvedProject } : {}),
       ...(grep.trim() ? { grep: grep.trim() } : {}),
       ...(workers.trim() ? { workers: Math.max(1, Math.floor(Number(workers) || 1)) } : {}),
@@ -269,6 +281,22 @@ function ScheduleFormInner({
                   </TooltipContent>
                 </Tooltip>
               </div>
+            </div>
+
+            <div className='space-y-2 rounded-md border p-3'>
+              <p className='text-sm font-medium'>Aplicaciones bajo prueba</p>
+              <label className='flex items-center justify-between gap-2 text-sm'>
+                <span>Esperar aplicaciones</span>
+                <Switch checked={waitForApps} onCheckedChange={setWaitForApps} />
+              </label>
+              <label className='flex items-center justify-between gap-2 text-sm'>
+                <span>Requerir aplicaciones listas</span>
+                <Switch checked={requireApps} onCheckedChange={setRequireApps} disabled={!waitForApps} />
+              </label>
+              <label className='flex items-center justify-between gap-2 text-sm'>
+                <span>Auto-iniciar apps gestionadas</span>
+                <Switch checked={autoStartApps} onCheckedChange={setAutoStartApps} disabled={!waitForApps} />
+              </label>
             </div>
 
             <div className='space-y-1.5'>

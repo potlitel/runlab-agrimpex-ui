@@ -1,7 +1,9 @@
+import { useState } from 'react'
 import { RefreshCw, Variable } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import { useProfileStore } from '@/stores/profileStore'
 import { testsApi } from '@/lib/api'
+import { useRuntimeApps } from '@/hooks/use-runtime-apps'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -14,6 +16,7 @@ import {
 } from '@/components/motion/section-transition'
 import { ProfileHeaderBadge } from '@/components/profile-header-badge'
 import { EnvFilePanel } from './components/env-file-panel'
+import { RuntimeAppsPanel } from './components/runtime-apps-panel'
 import { SavedEntornosPanel } from './components/saved-entornos-panel'
 import { useEnvironment } from './use-environment'
 
@@ -40,6 +43,8 @@ function EnvironmentPageView({
   profileName?: string
 }) {
   const env = useEnvironment()
+  const runtime = useRuntimeApps(profileId)
+  const [runtimeActionId, setRuntimeActionId] = useState<string | null>(null)
   const testsQuery = useQuery({
     queryKey: ['tests', profileId, 'cached'],
     queryFn: () => testsApi.cached(),
@@ -107,6 +112,23 @@ function EnvironmentPageView({
                 )}
               </CardContent>
             </Card>
+          </SectionItem>
+          <SectionItem>
+            <RuntimeAppsPanel
+              snapshot={runtime.snapshot}
+              isLoading={runtime.isLoading}
+              checking={runtime.check.isPending}
+              actionId={runtimeActionId}
+              onCheck={(id) => void runtime.check.mutateAsync(id)}
+              onStart={(id) => {
+                setRuntimeActionId(id)
+                void runtime.start.mutateAsync(id).finally(() => setRuntimeActionId(null))
+              }}
+              onStop={(id) => {
+                setRuntimeActionId(id)
+                void runtime.stop.mutateAsync(id).finally(() => setRuntimeActionId(null))
+              }}
+            />
           </SectionItem>
           {env.unavailable ? (
             <SectionItem>

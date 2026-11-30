@@ -115,12 +115,18 @@ export function useExecution() {
       envFile,
       useDocker,
       params,
+      waitForApps,
+      requireApps,
+      autoStart,
     }: RunOptions) =>
       testsApi.run(testIds, project ?? '', grep, workers, {
         ...(profileName ? { profileName } : {}),
         ...(envFile ? { envFile } : {}),
         ...(useDocker ? { useDocker: true } : {}),
         ...(params && Object.keys(params).length ? { params } : {}),
+        ...(waitForApps ? { waitForApps: true } : {}),
+        ...(requireApps ? { requireApps: true } : {}),
+        ...(autoStart ? { autoStart: true } : {}),
       }),
     onSuccess: (response) => {
       setEventRunning(true)

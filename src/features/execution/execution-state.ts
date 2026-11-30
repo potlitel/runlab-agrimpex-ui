@@ -48,6 +48,9 @@ export interface RunOptions {
   envFile?: string
   useDocker?: boolean
   params?: Record<string, string>
+  waitForApps?: boolean
+  requireApps?: boolean
+  autoStart?: boolean
 }
 
 /** Opciones efectivas de la corrida, conservadas al lanzarla (D8). */

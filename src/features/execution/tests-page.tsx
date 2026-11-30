@@ -45,6 +45,7 @@ function TestsPageView({
 }) {
   const execution = useExecution()
   const [fileToView, setFileToView] = useState<string | null>(null)
+  const [catalogProjectFilter, setCatalogProjectFilter] = useState('all')
   const configQuery = useProjectConfig(profileId)
   const context = contextFrom(configQuery.data, null)
   const reducedMotion = useReducedMotion()
@@ -108,6 +109,8 @@ function TestsPageView({
               onRefresh={execution.refresh}
               projectConfigured={context.configured}
               collecting={execution.collecting}
+              projectFilter={catalogProjectFilter}
+              onProjectFilterChange={setCatalogProjectFilter}
             />
             <RunControls
               tree={execution.tree}
@@ -118,6 +121,7 @@ function TestsPageView({
               onRun={execution.run}
               onAbort={execution.abort}
               parseParams={execution.parseParams}
+              preferredProject={catalogProjectFilter !== 'all' ? catalogProjectFilter : undefined}
             />
           </SectionItem>
           <SectionItem className='mt-4 space-y-4'>

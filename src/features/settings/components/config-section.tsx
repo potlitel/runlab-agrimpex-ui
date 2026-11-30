@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Camera, FolderOpen, FileSearch, RefreshCw, Save, ShieldCheck, Sparkles } from 'lucide-react'
+import { configApi } from '@/lib/api'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -47,6 +48,32 @@ export function ConfigSection({ settings }: Props) {
 
 function ConfigForm({ initial, settings }: { initial: Config; settings: UseConfigSettingsReturn }) {
   const [form, setForm] = useState<Config>(initial)
+  const [localProjectAccessible, setLocalProjectAccessible] = useState<boolean | null>(null)
+
+  useEffect(() => {
+    const projectPath = form.projectPath?.trim() ?? ''
+    if (!projectPath) return
+    let cancelled = false
+    const timer = setTimeout(async () => {
+      try {
+        const res = await configApi.validate({ projectPath })
+        if (cancelled) return
+        const inaccessible =
+          !res.valid &&
+          (res.reason === 'Path does not exist' || res.reason === 'No path provided')
+        setLocalProjectAccessible(!inaccessible)
+      } catch {
+        if (!cancelled) setLocalProjectAccessible(null)
+      }
+    }, 400)
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+    }
+  }, [form.projectPath])
+
+  const showLocalProjectHint =
+    !!form.projectPath?.trim() && localProjectAccessible === true
 
   function set<K extends keyof Config>(key: K, value: Config[K]) {
     setForm((prev) => ({ ...prev, [key]: value }))
@@ -140,6 +167,27 @@ function ConfigForm({ initial, settings }: { initial: Config; settings: UseConfi
             servidor. Usa <strong>Generar ID</strong> y copia el valor en la workstation; cámbialo solo en
             los perfiles afectados si sustituyes esa máquina.
           </p>
+          {showLocalProjectHint ? (
+            <div className='rounded-md border border-sky-500/20 bg-sky-500/5 px-3 py-2 text-xs text-muted-foreground space-y-1'>
+              <p>
+                <span className='font-medium text-foreground'>Proyecto accesible localmente.</span>{' '}
+                El ID del agente Docker es opcional: déjalo vacío para ejecutar localmente en la API/servidor.
+              </p>
+              <p>
+                <span className='font-medium text-foreground'>Agente Docker / WorkstationId:</span>{' '}
+                es prácticamente el mismo identificador. El valor guardado aquí debe coincidir con{' '}
+                <code>RUNLABQA_AGENT_ID</code> en la workstation remota.
+              </p>
+              <p>
+                <span className='font-medium text-foreground'>Cómo configurar un agente remoto:</span>{' '}
+                genera o define un ID (ej. <code>ws-a</code>), configúralo como{' '}
+                <code>RUNLABQA_AGENT_ID</code> en el agente, apunta el agente al backend RunLab
+                (<code>RUNLABQA_API_URL</code>/socket) y arráncalo. Cuando el agente esté conectado,
+                selecciona ese mismo ID en este campo; si no está conectado, la recolección/ejecución
+                remota fallará con “Agente … no conectado”.
+              </p>
+            </div>
+          ) : null}
           <div className='grid gap-4 md:grid-cols-[1fr_auto_auto] md:items-end'>
             <div className='space-y-1.5'>
               <Label htmlFor='envPath'>Archivo .env</Label>

@@ -33,6 +33,8 @@ import {
   type Profile,
   type ProfileAdminListResponse,
   type ReportAnalyticsExportPayload,
+  type RuntimeAppsActionResult,
+  type RuntimeAppsSnapshot,
   type ReportDetail,
   type ReportListItem,
   type ReportRunExportPayload,
@@ -167,6 +169,19 @@ export const reportsApi = {
       .join('/')
     return `${getApiBaseUrl()}/reports/${encodeURIComponent(id)}/assets/${encodedPath}`
   },
+}
+
+// ── Runtime apps (aplicaciones bajo prueba) ──────────────────────────────
+export const runtimeApi = {
+  status: () => get<RuntimeAppsSnapshot>('/runtime/apps/status'),
+  check: (id?: string) =>
+    post<RuntimeAppsSnapshot>(id ? `/runtime/apps/check/${encodeURIComponent(id)}` : '/runtime/apps/check'),
+  start: (id: string) =>
+    post<RuntimeAppsActionResult>(`/runtime/apps/${encodeURIComponent(id)}/start`),
+  stop: (id: string) =>
+    post<RuntimeAppsActionResult>(`/runtime/apps/${encodeURIComponent(id)}/stop`),
+  startAll: () => post<RuntimeAppsActionResult>('/runtime/apps/start-all'),
+  stopAll: () => post<RuntimeAppsActionResult>('/runtime/apps/stop-all'),
 }
 
 // ── Env / variables (.env files) ─────────────────────────────────────────
