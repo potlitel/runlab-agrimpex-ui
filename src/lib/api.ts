@@ -46,6 +46,8 @@ import {
   type StackConfigResponse,
   type StackConfigSavePayload,
   type SystemUpdate,
+  type SystemUpdateLogClearResponse,
+  type SystemUpdateLogResponse,
   type TestFileResponse,
   type TestRunRequest,
   type TestRunResponse,
@@ -363,6 +365,13 @@ export const systemApi = {
       '/system/update',
       {},
       token ? { headers: { 'x-update-token': token } } : undefined
+    ),
+  updateLog: (limit?: number) =>
+    get<SystemUpdateLogResponse>('/system/update-log', limit ? { limit } : undefined),
+  clearUpdateLog: (token?: string) =>
+    api.delete<SystemUpdateLogClearResponse, SystemUpdateLogClearResponse>(
+      '/system/update-log',
+      withAdminToken(token)
     ),
 }
 

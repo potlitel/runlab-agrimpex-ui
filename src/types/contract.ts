@@ -652,18 +652,74 @@ export type JsonData = JsonDataFileResponse
 // ── System update ────────────────────────────────────────────────────────
 export interface SystemUpdateRepoStatus {
   key?: string
+  label?: string
+  dir?: string
+  ok?: boolean
+  branch?: string
+  behind?: number
+  ahead?: number
+  dirty?: number
+  head?: string
+  error?: string
   updated?: boolean
+  installed?: boolean
+  [key: string]: unknown
+}
+
+export type SystemDeploymentMode = 'git' | 'image' | 'mixed'
+export type SystemDeploymentEnvironment = 'development' | 'production'
+
+export interface SystemDeploymentRepo {
+  key?: string
+  label?: string
+  dir?: string
+  /** false cuando el servicio corre sin checkout git (imagen Docker). */
+  git?: boolean
+  [key: string]: unknown
+}
+
+export interface SystemDeployment {
+  mode: SystemDeploymentMode
+  environment: SystemDeploymentEnvironment
+  canUpdate: boolean
+  reason?: string
+  updateCommand?: string
+  forced?: boolean
+  allowSelfUpdate?: boolean
+  gitRepos?: number
+  totalRepos?: number
+  repos?: SystemDeploymentRepo[]
   [key: string]: unknown
 }
 
 export interface SystemUpdate {
   repos?: SystemUpdateRepoStatus[]
   enabled?: boolean
+  deployment?: SystemDeployment
   success?: boolean
   results?: SystemUpdateRepoStatus[]
   error?: string
   disabled?: boolean
   [key: string]: unknown
+}
+
+export interface SystemUpdateLogEntry {
+  id?: string
+  at: number
+  message: string
+  type?: string
+  [key: string]: unknown
+}
+
+export interface SystemUpdateLogResponse {
+  entries: SystemUpdateLogEntry[]
+  total?: number
+  available?: boolean
+}
+
+export interface SystemUpdateLogClearResponse {
+  success: boolean
+  cleared: number
 }
 
 // ── Configuración central del stack / runtime ────────────────────────────
@@ -880,4 +936,14 @@ export interface SystemUpdateEventPayload {
   type?: 'info' | 'error' | 'success' | string
   at?: number
   [key: string]: unknown
+}
+
+export interface DeploymentView {
+  mode: SystemDeploymentMode | 'unknown'
+  badgeLabel: string
+  badgeVariant: 'default' | 'secondary' | 'destructive' | 'outline'
+  summary: string
+  hint?: string
+  updateCommand?: string
+  canUpdate: boolean
 }

@@ -53,6 +53,7 @@ services:
     container_name: runlabqa-api
     restart: unless-stopped
     environment:
+      NODE_ENV: production
       PORT: "3001"
       RUNLABQA_DATA_DIR: /data
       RUNLABQA_NOVNC_HOST: ${RUNLABQA_NOVNC_HOST:-host.docker.internal}

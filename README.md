@@ -702,6 +702,27 @@ npx tsc -b --pretty false
 npx vitest run src/lib/api.health.test.ts src/hooks/use-health.test.tsx src/components/health-status-badge.test.tsx
 ```
 
+## Actualizaciones del sistema y bitácora
+
+La sección **Ajustes > Sistema** muestra el estado de los repositorios del dashboard y permite ejecutar una actualización remota. La UI consume `GET /api/system/updates` (solo lectura, sin token) para listar cada repo con rama, `head`, commits pendientes (`behind`/`ahead`), cambios locales y errores. El volcado JSON completo queda dentro de un `<details>` «Ver datos crudos», por lo que la vista principal es legible aunque la API agregue campos nuevos.
+
+- **Ejecutar actualización**: `POST /api/system/update` con la cabecera `x-update-token`. El token se ingresa en la tarjeta y **nunca se persiste**; se conserva si la API rechaza (`401`/`503`) y se limpia tras una respuesta exitosa. El resultado (`success`, `error`, `disabled`, `results`) se toma de la **respuesta HTTP**, no del socket, de modo que se ve aunque no lleguen eventos.
+- **Estado de habilitación**: la UI distingue `Consultando…`, `habilitada` y `deshabilitada`. Si `GET /system/updates` falla, se muestra el error y el último estado conocido sin deshabilitar el formulario: todavía se puede intentar actualizar.
+- **Refresco**: el botón «Actualizar» usa `isFetching` (gira y se deshabilita durante la consulta), separado de la carga inicial.
+
+### Persistencia de los eventos
+
+La bitácora ya no vive en el navegador. La API anexa cada evento `system:update` a `<RUNLABQA_DATA_DIR>/logs/system-update.jsonl` (`services/systemUpdateLog.js`) antes de emitirlo por socket. Cada entrada incluye un `id` estable (`crypto.randomUUID()` si la API no lo provee), `at`, `message` y `type`; los mensajes se truncan a 4000 caracteres y el archivo conserva como máximo **500 eventos** (rotación con temporal + `rename`). Las líneas corruptas se ignoran al leer.
+
+| Endpoint | Token | Uso en la UI |
+|---|---|---|
+| `GET /api/system/update-log?limit=200` | No | Carga el historial persistido al abrir Ajustes. `limit` se acota a 1–500. |
+| `DELETE /api/system/update-log` | Sí (`x-update-token`) | Limpia la bitácora. El botón «Limpiar» se deshabilita sin token y muestra el progreso mientras limpia. |
+
+La UI fusiona el historial persistido con los eventos que llegan por socket (`mergeSystemLogs`), deduplica por `id` y ordena por fecha. Si la API no expone `/system/update-log` (versión anterior, error de red o `404`), la vista avisa «Historial no disponible», sigue mostrando los eventos en vivo y mantiene habilitada la ejecución de actualizaciones; la limpieza queda deshabilitada porque no hay bitácora persistida que borrar.
+
+> `UPDATE_TOKEN` protege `POST /api/system/update` y `DELETE /api/system/update-log`. Sin él, ambos responden `503`; con un value incorrecto, `401`. En Docker se define en el `.env` del stack y se monta como variable de runtime.
+
 ## Tests: proyecto visible y visor de archivos
 
 En la vista `/tests`:
