@@ -13,6 +13,7 @@ Frontend del dashboard QA **RunLab Agrimpex** para gestionar perfiles, configura
 - [Requisitos](#requisitos)
 - [Ejecución manual](#ejecución-manual)
 - [Ejecución con Docker](#ejecución-con-docker)
+- [Ajustes > Stack en producción](#ajustes--stack-en-producción)
 - [Ventaja de la imagen Playwright](#ventaja-de-la-imagen-playwright)
 - [Vistas principales](#vistas-principales)
 - [Perfiles y avatares](#perfiles-y-avatares)
@@ -459,6 +460,207 @@ Si `/public-config.json` no responde, la UI conserva las URLs del bundle y muest
 #### Qué cambios requieren recrear contenedores
 
 Los cambios de URL pública se aplican al recargar. Los de token (`UPDATE_TOKEN`, `RUNLABQA_AGENT_TOKEN`), transporte (`RUNLABQA_DOCKER_TRANSPORT`), puertos y rutas se marcan como **pendiente de aplicar**: la vista muestra el comando exacto, por ejemplo `docker compose up -d --force-recreate runlabqa-api`, que debes ejecutar tú. La aplicación no ejecuta Docker ni muestra valores secretos: estos solo aparecen como «Configurado» y se sobrescriben si tecleas un valor nuevo.
+
+### Ajustes > Stack en producción
+
+Esta sección es un **editor controlado del `.env` central de Compose**, no un login ni un formulario genérico de entorno. En producción abre `https://<host>/settings`, selecciona **Stack** y opera con el mismo cuidado que tendrías editando el `.env` directamente desde el servidor.
+
+#### 1) Concepto y requisitos
+
+- **Token de administración** = `UPDATE_TOKEN` del entorno del API.
+- No es usuario, sesión, rol ni `RUNLABQA_AGENT_TOKEN`. Es un **secreto administrativo compartido**: quien lo conoce puede administrar esta sección y las funciones protegidas por el mismo gate.
+- `UPDATE_TOKEN` protege `GET/PUT /api/system/stack-config`, `POST /api/system/stack-config/restore`, `POST /api/system/update` y `DELETE /api/system/update-log`. **No protege todos los demás componentes**; producción necesita autenticación/reverse proxy adicional si se requiere.
+- Sin `UPDATE_TOKEN`, o con valor vacío, la API responde `503` **fail closed**. Con `x-update-token` incorrecto responde `401`. Con token correcto `200`. La comparación es timing-safe.
+- **No se puede activar la sección desde la UI si no existe `UPDATE_TOKEN`.** Hay que escribirlo en el `.env` desde el servidor y recrear `runlabqa-api`.
+- El API debe tener permisos de lectura/escritura sobre `/stack-env/.env`, `/stack-env/public/public-config.json` y `/data/config-backups`.
+- `/stack-env` y `/data` deben ser persistentes. En este Compose `/stack-env` corresponde a `RUNLABQA_STACK_DIR`, `/data` está en `runlabqa-data`, y los backups van a `/data/config-backups`.
+- Producción debe usar **TLS**, origen controlado, CSP contra XSS y reverse proxy con autenticación/rate limiting si el despliegue lo requiere. No exponer esta sección a usuarios no confiables.
+- No commitear `.env`, no poner secretos en imágenes, URLs, logs, `docker compose config`, `docker inspect` ni conversaciones. Recomendado `chmod 600 .env`. Un secreto generado para producción debe guardarse en un gestor seguro; no reutilizar tokens de desarrollo.
+- Compose aplica prioridad **shell → `.env` → defaults del YAML**. Verificar que no haya overrides de shell como `UPDATE_TOKEN=...` o `VITE_API_URL=...`.
+- El `.env` central de **Stack** no es el `.env` del proyecto Playwright (`envPath`) ni los entornos por perfil. Sólo se modifica la allowlist; comentarios y variables no administradas se preservan.
+
+Ejemplo mínimo de producción (valores sensibles no reales):
+
+```dotenv
+# .env central; NO versionar. Con el compose actual usa un único valor fuerte.
+UPDATE_TOKEN=<token-administrativo-fuerte>
+VITE_API_URL=https://qa.example.com/api
+VITE_SOCKET_URL=https://qa.example.com
+UI_PORT=3002
+API_PORT=3001
+RUNLABQA_DOCKER_TRANSPORT=agent
+RUNLABQA_AGENT_TOKEN=<secreto-separado-para-agentes>
+TZ=America/Argentina/Buenos_Aires
+```
+
+Con el `docker-compose.yml` actual, `RUNLABQA_STACK_ENV_DIR=/stack-env`, `RUNLABQA_PUBLIC_CONFIG_PATH=/stack-env/public/public-config.json`, `RUNLABQA_DATA_DIR=/data`, `RUNLABQA_STACK_DIR` y `RUNLABQA_PUBLIC_CONFIG_FILE` se configuran a nivel Compose. `RUNLABQA_STACK_ENV_DIR`, `RUNLABQA_PUBLIC_CONFIG_PATH`, `RUNLABQA_STACK_DIR` y `RUNLABQA_PUBLIC_CONFIG_FILE` no son claves editables dentro de Stack. Si se cambia `RUNLABQA_STACK_DIR`, alinear `RUNLABQA_PUBLIC_CONFIG_FILE` con el mismo directorio central. `RUNLABQA_DATA_DIR` aparece en Stack, pero en este Compose el volumen API sigue montado en `/data`; revisar YAML y persistencia antes de cambiarla. No usar `docker compose down -v` en producción.
+
+#### 2) Preparar el gate
+
+1. Definir un `UPDATE_TOKEN` largo y aleatorio en el `.env` del servidor; no duplicar la clave.
+2. No commitearlo ni exponerlo en build args. No requiere construir una nueva imagen.
+3. Recrear la API; `docker compose restart` conserva el entorno anterior:
+
+   ```bash
+   cd /srv/runlabqa
+   docker compose up -d --force-recreate runlabqa-api
+   docker compose ps
+   ```
+
+4. Verificar API sana y configuración pública sin imprimir secretos:
+
+   ```bash
+   curl -fsS https://qa.example.com/api/health
+   curl -fsS https://qa.example.com/public-config.json
+   docker compose logs runlabqa-api
+   ```
+
+`VITE_API_URL` y `VITE_SOCKET_URL` siguen siendo **fallback horneado**, pero en runtime la UI lee `/public-config.json` con `cache: 'no-store'` antes de crear axios y Socket.io. Las URLs efectivas deben ser alcanzables desde el navegador, incluido WebSocket; no basta con resolución interna Docker. Si `/public-config.json` falla, se usan los valores del bundle y se muestra aviso de degradación.
+
+#### 3) Flujo completo
+
+1. **Abrir** `https://<host>/settings` → **Stack**.
+2. **Autenticar:** pegar `UPDATE_TOKEN` en **Token de administración** y pulsar **Usar token**.
+   - `.trim()` elimina espacios extremos.
+   - Se guarda en `sessionStorage`, clave `runlabqa-stack-admin-token`, y en memoria React.
+   - **`Usar token` no escribe `UPDATE_TOKEN`.** Sólo autentica la pestaña.
+   - No usa `localStorage`, cookies ni URL; no es cifrado; XSS puede leerlo. Cerrar la pestaña pierde la credencial; otra pestaña debe reingresarla.
+   - Dispara `GET /api/system/stack-config` con header `x-update-token`.
+3. **Leer snapshot:** con `200` ver `configVersion`, variables permitidas, `pendingApply` y estado de secretos. `503` indica gate deshabilitado; `401`, token incorrecto; `400`, validación; `404`, restaurar sin backup.
+4. **Editar variables normales.**
+5. **Actualizar secretos** sólo si corresponde; sin poder leer valores actuales.
+6. **Guardar configuración del stack:** `PUT /api/system/stack-config` con `x-update-token`.
+7. **Recargar UI** si cambiaron `VITE_API_URL`/`VITE_SOCKET_URL`.
+8. **Aplicar `pendingApply` manualmente**, ejecutando comandos mostrados desde el directorio del Compose. La app **no ejecuta Docker**.
+9. **Verificar** `docker compose ps`, logs, `/api/health`, `/public-config.json`, `configVersion` y funcionamiento real. `pendingApply` no comprueba que el contenedor ya fue recreado; sólo se recalcula en el siguiente guardado/restauración.
+10. Si se cambió `UPDATE_TOKEN`, recrear `runlabqa-api`, limpiar/reingresar el **token nuevo** en el formulario y repetir `GET`. El token anterior deja de servir; la sesión anterior no se invalida automáticamente en el navegador si no se recarga/reautentica.
+11. Usar **Restaurar copia anterior** si es necesario, revisar `pendingApply`, recrear lo indicado y reverificar; si restaura `UPDATE_TOKEN`, usar el token restaurado tras recrear la API.
+
+#### 4) Variables editables
+
+**No secretas:**
+
+- `VITE_API_URL`, `VITE_SOCKET_URL`
+- `UI_PORT`, `API_PORT`
+- `RUNLABQA_DOCKER_TRANSPORT` (`agent`/`local`)
+- `RUNLABQA_DATA_DIR`
+- `RUNLABQA_PROFILES_DIR`
+- `PLAYWRIGHT_KIT_DIR`
+- `RUNLABQA_NOVNC_HOST`, `RUNLABQA_NOVNC_PORT`
+- `TZ`
+
+**Secretas:**
+
+- `RUNLABQA_AGENT_TOKEN`, separado del `UPDATE_TOKEN`; modificarlo o limpiarlo puede romper conexiones de agentes hasta actualizarlos.
+- `UPDATE_TOKEN`, credencial administrativa para Stack y endpoints del sistema protegidos.
+
+`RUNLABQA_AGENT_TOKEN` no sustituye `UPDATE_TOKEN`; `RUNLABQA_DOCKER_TRANSPORT=agent` tampoco implica que el token administrativo sea el token del agente. El snapshot devuelve `null` para secretos y `secrets.KEY.configured`, nunca el valor.
+
+Validación común: texto, máximo **512 caracteres**, sin `\r`/`\n`, clave no permitida rechazada. URLs `http(s)` válidas; puertos `1..65535`; rutas absolutas o relativas a Compose según el caso; hostname válido; `set` secreto no puede estar vacío. Un guardado inválido no aplica parcialmente.
+
+#### 5) Guardar y semántica
+
+`PUT` usa cuerpo real:
+
+```json
+{
+  "values": {
+    "VITE_API_URL": "https://qa.example.com/api",
+    "VITE_SOCKET_URL": "https://qa.example.com"
+  },
+  "secrets": {
+    "RUNLABQA_AGENT_TOKEN": { "operation": "keep" },
+    "UPDATE_TOKEN": { "operation": "keep" }
+  }
+}
+```
+
+- `keep`: no tocar secreto; defecto.
+- `set`: reemplazar con valor no vacío: `{ "operation": "set", "value": "..." }`.
+- `clear`: vaciar secreto en `.env`.
+- Los secretos no se envían en `values`; las claves no secretas no se envían en `secrets`.
+- La UI normalmente envía todas las variables no secretas y `keep` para secretos no modificados.
+- Un campo vacío al editar no significa `clear`; conservar requiere `keep`, borrar requiere **Limpiar** + confirmación + Guardar.
+- `GET` devuelve `{ values, secrets, pendingApply, configVersion }`; secretos `null`; sólo `configured: true/false`.
+- Cada save válido crea backup, `configVersion + 1`, escribe `.env` con temporal + `rename`, regenera `public-config.json`; incluso si no hay cambio real.
+- `pendingApply` se recalcula con claves realmente cambiadas y se reemplaza en cada guardado/restauración; no se borra al recrear manualmente.
+- El snapshot lee `.env`, pero el proceso usa variables cargadas al iniciar. Recrear contenedor para sincronizar. `.env` editado externamente no regenera público hasta guardar/arrancar API, que regenera en startup.
+- Shell→`.env`→defaults sigue aplicando a Compose; no asumir que editar `.env` cambia env de un contenedor ya corriendo.
+
+#### 6) Runtime vs recreación vs rebuild
+
+| Tipo de cambio                                                                                                                                                                                          | Acción                                                                                                                        |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `VITE_API_URL`, `VITE_SOCKET_URL`                                                                                                                                                                       | Guardar + recargar UI; no `docker compose build`. `/public-config.json` se regenera.                                    |
+| `UPDATE_TOKEN`, `RUNLABQA_AGENT_TOKEN`, `RUNLABQA_DOCKER_TRANSPORT`, `RUNLABQA_DATA_DIR`, `RUNLABQA_PROFILES_DIR`, `PLAYWRIGHT_KIT_DIR`, `RUNLABQA_NOVNC_HOST`, `RUNLABQA_NOVNC_PORT`, `TZ`, `API_PORT` | `docker compose up -d --force-recreate runlabqa-api`.                                                                         |
+| `UI_PORT`                                                                                                                                                                                               | `docker compose up -d --force-recreate runlabqa-ui`; cambiar también dirección pública si aplica.                             |
+| `API_PORT` + URLs públicas/reverse proxy                                                                                                                                                                | Revisar `VITE_API_URL`, `VITE_SOCKET_URL`, proxy y recrear API + UI según corresponda.                                        |
+| `RUNLABQA_STACK_DIR`, `RUNLABQA_PUBLIC_CONFIG_FILE`, `RUNLABQA_STACK_ENV_DIR`, `RUNLABQA_PUBLIC_CONFIG_PATH`, volúmenes                                                                                 | Editar Compose/proxy y recrear; no son variables Stack.                                                                       |
+| `RUNLABQA_DATA_DIR`, `RUNLABQA_PROFILES_DIR`, `PLAYWRIGHT_KIT_DIR`                                                                                                                                      | Además verificar volúmenes/rutas; recrear no crea por sí solo almacenamiento persistente.                                     |
+| `RUNLABQA_AGENT_TOKEN`                                                                                                                                                                                  | Recrear API **y** actualizar agentes con el mismo secreto; no usar `UPDATE_TOKEN`.                                            |
+| `UPDATE_TOKEN`                                                                                                                                                                                          | Recrear API y reingresar token nuevo; no `restart`.                                                                           |
+| Cambios de código                                                                                                                                                                                       | `docker compose build runlabqa-api runlabqa-ui` + `docker compose up -d --force-recreate ...`; `restart` no incorpora código. |
+
+`pendingApply` muestra `docker compose up -d --force-recreate runlabqa-api` o `runlabqa-ui`. Con este Compose, `UPDATE_TOKEN`, `RUNLABQA_AGENT_TOKEN`, `RUNLABQA_DOCKER_TRANSPORT`, `RUNLABQA_DATA_DIR`, `RUNLABQA_PROFILES_DIR`, `PLAYWRIGHT_KIT_DIR`, `RUNLABQA_NOVNC_HOST`, `RUNLABQA_NOVNC_PORT`, `TZ`, `API_PORT` requieren recrear API; `UI_PORT`, recrear UI. Como nota anterior, verificar que `RUNLABQA_DATA_DIR` coincida con el mount real; el código calcula pendiente pero no valida tu YAML.
+
+No hay Docker socket automático para Stack. La app no ejecuta `docker compose`; `RUNLABQA_DOCKER_TRANSPORT` es para ejecución Playwright/Docker y no habilita administración.
+
+#### 7) Secretos, `.env`, backups
+
+- Secretos **write-only**: `GET` no revela valor; no hay “mostrar”; `configured` sólo indica no vacío. `public-config` no contiene secretos.
+- El token administrativo no se guarda en `.env` al pulsar **Usar token**; sólo **Guardar** tras editar `UPDATE_TOKEN` escribe `UPDATE_TOKEN`.
+- `UPDATE_TOKEN` y `RUNLABQA_AGENT_TOKEN` se almacenan en claro en `.env` para poder compararlos; proteger filesystem. No se almacena hash.
+- `.env`: preserva comentarios, blancos, orden, quotes y variables no administradas; sólo cambia allowlist; temporal + `rename`; modo `0600`.
+- Backups: `/data/config-backups/stack-<timestamp>.env`, máximo **10**; copia completa anterior **incluyendo secretos**; proteger, no exponer, no versionar. `meta.json` contiene `configVersion`/`pendingApply`, no restaurar por separado.
+- `public/public-config.json` contiene sólo `apiBaseUrl`, `socketUrl`, `configVersion`; no `UPDATE_TOKEN`.
+
+**Restaurar copia anterior:**
+
+- Botón **Restaurar copia anterior**; confirmación explícita.
+- `POST /api/system/stack-config/restore` con `x-update-token`.
+- Usa backup `stack-*.env` más reciente; restaura sólo claves permitidas; preserva no administradas.
+- Primero crea backup del estado actual; no borra historial; `configVersion + 1`; recalcula `pendingApply`; regenera público.
+- `404` si no hay backup; no recrea contenedores; no deshace cambios externos posteriores fuera de la allowlist.
+- Si restaura tokens, secretos o puertos/rutas, recrear indicado; si restaura `UPDATE_TOKEN`, usar valor restaurado tras recrear; si restaura URLs, recargar.
+- Backup no implica restaurar `configVersion`; no borra backups anteriores.
+
+**Rotación `UPDATE_TOKEN`:** respaldar `.env`/backups → generar valor fuerte → `set` o editar server → Guardar → `docker compose up -d --force-recreate runlabqa-api` → reingresar token nuevo → verificar `200`. Si se limpia `UPDATE_TOKEN`, tras recreate sección `503`; reactivar sólo editando `.env` servidor + recrear. No hay migración de usuarios ni sesiones; revocar = cambiar secreto; limpiar `sessionStorage`/recargar también recomendable.
+
+#### 8) Contrato HTTP actual
+
+| Método | Ruta                               | Auth                                                       |
+| ------ | ---------------------------------- | ---------------------------------------------------------- |
+| `GET`  | `/api/system/stack-config`         | `x-update-token`                                           |
+| `PUT`  | `/api/system/stack-config`         | `x-update-token`                                           |
+| `POST` | `/api/system/stack-config/restore` | `x-update-token`                                           |
+| `GET`  | `/api/system/public-config`        | No token; sólo `apiBaseUrl`, `socketUrl`, `configVersion`. |
+| `GET`  | `/public-config.json` (UI)         | No token; archivo público mínimo.                          |
+
+No añadir `UPDATE_TOKEN` en query params. Usar la UI evita construir estos payloads manualmente. Si se usa curl en producción, cargar secreto sin imprimirlo y no dejarlo en shell history; no ejecutar requests mutativos sin confirmación.
+
+#### 9) Mieles y límites
+
+**Ventajas:** fail closed; sin infraestructura login; timing-safe; header explícito reduce CSRF clásico; no CSRF por cookie; `sessionStorage` efímero no `localStorage`; secretos write-only; allowlist; validación; atomic rename; preservación `.env`; backups + restauración; `configVersion`; runtime sin rebuild URLs; público mínimo; no Docker automático; `UPDATE_TOKEN` separado de `RUNLABQA_AGENT_TOKEN`; rotación simple; scope acotado a claves permitidas.
+
+**Riesgos:** no usuarios/roles; no identidad; no auditoría por actor; no expiración/MFA; no rate limit interno; secreto estático; `.env` clear text; backups contienen secretos; XSS puede robar token; producción necesita TLS + auth perimetral + filesystem; quien tenga token puede cambiar URLs/puertos/rutas/tokens y pedir recreación, aunque no pueda ejecutar Docker; `pendingApply` no confirma ejecución; `.env` vs env cargado; no `down -v`; no restaurar secretos sin recrear y revalidar.
+
+#### 10) Troubleshooting
+
+| Síntoma                                   | Causa probable                               | Acción                                                                      |
+| ----------------------------------------- | -------------------------------------------- | --------------------------------------------------------------------------- |
+| `503`, formulario deshabilitado           | `UPDATE_TOKEN` vacío/ausente API             | Definir en `.env`; `docker compose up -d --force-recreate runlabqa-api`.    |
+| `401`                                     | token incorrecto/cambiado                    | Reingresar token nuevo; limpiar `sessionStorage`; verificar shell override. |
+| `400`                                     | clave no permitida/tipo/longitud/operación  | Corregir; guardado no parcial.                                              |
+| `404` restaurar                           | no hay backup                                | Guardar antes; verificar `/data/config-backups`.                            |
+| Snapshot no refleja env                   | no recreado / env cargado                    | Recrear API; revisar mount/volumen.                                         |
+| URLs no cambian                           | no recargar/public no servido                | Recargar; verificar `/public-config.json`; fallback `VITE_*`.               |
+| `pendingApply` persiste                   | no recreado o no recalculado                 | Ejecutar comando; verificar; siguiente guardado recalcula.                  |
+| `UPDATE_TOKEN` guardado pero no funciona  | API aún tiene entorno anterior               | `force-recreate`, no `restart`; reingresar token.                           |
+| `RUNLABQA_AGENT_TOKEN` no conecta agentes | agentes no actualizados                      | Usar mismo secreto API + agentes; recrear API.                              |
+| permisos `.env`/backup                    | usuario contenedor no puede escribir         | Ajustar ownership/mode `0600`; persistencia.                                |
+| no se ve secreto                          | write-only                                   | `configured`, no valor; no bug.                                             |
+
+Implementación: `src/features/settings/settings-page.tsx`, `src/features/settings/components/stack-config-section.tsx`, `src/features/settings/use-stack-config-settings.ts`, `runlab-agrimpex-api/routes/stackConfig.js`, `runlab-agrimpex-api/services/stackConfig.js`, `runlab-agrimpex-api/server.js`, `docker-compose.yml`. Documentación extendida: `docs/ONBOARDING_DOCKER.md` (`Ajustes > Stack`, `UPDATE_TOKEN`, `.env` central, `pendingApply`, backups) y [orquestación Docker](<RunLab Agrimpex — Orquestación Docker.md>).
 
 ### 4) Ciclo de vida
 

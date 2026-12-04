@@ -94,25 +94,32 @@ export function StackConfigSection() {
           </div>
         </CardHeader>
         <CardContent className='space-y-4'>
-          <div className='grid gap-2 sm:grid-cols-[1fr_auto] sm:items-end'>
-            <div className='space-y-1.5'>
-              <Label htmlFor='stack-admin-token'>Token de administración</Label>
-              <Input
-                id='stack-admin-token'
-                type='password'
-                value={tokenInput}
-                onChange={(e) => setTokenInput(e.target.value)}
-                placeholder='Valor de UPDATE_TOKEN'
-                autoComplete='off'
-                disabled={settings.disabled}
-              />
-              <p className='text-xs text-muted-foreground'>
-                Se guarda solo en <code>sessionStorage</code> de esta pestaña y viaja por el header <code>x-update-token</code>.
-              </p>
+          <div className='space-y-1.5'>
+            <div className='grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end'>
+              <div className='space-y-1.5'>
+                <Label htmlFor='stack-admin-token'>Token de administración</Label>
+                <Input
+                  id='stack-admin-token'
+                  type='password'
+                  value={tokenInput}
+                  onChange={(e) => setTokenInput(e.target.value)}
+                  placeholder='Valor de UPDATE_TOKEN'
+                  autoComplete='off'
+                  disabled={settings.disabled}
+                />
+              </div>
+              <Button
+                type='button'
+                className='sm:self-end'
+                onClick={connect}
+                disabled={settings.disabled || tokenInput.trim() === settings.token}
+              >
+                <KeyRound className='size-4' /> Usar token
+              </Button>
             </div>
-            <Button type='button' onClick={connect} disabled={settings.disabled || tokenInput.trim() === settings.token}>
-              <KeyRound className='size-4' /> Usar token
-            </Button>
+            <p className='text-xs text-muted-foreground'>
+              Se guarda solo en <code>sessionStorage</code> de esta pestaña y viaja por el header <code>x-update-token</code>.
+            </p>
           </div>
           {settings.disabled && (
             <p role='alert' className='text-sm text-destructive'>
