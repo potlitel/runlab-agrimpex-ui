@@ -1,4 +1,5 @@
 @import 'tailwindcss';
+@plugin '@tailwindcss/typography';
 @import 'tw-animate-css';
 @import './theme.css';
 
@@ -183,4 +184,124 @@
   100% {
     transform: translateX(120%);
   }
+}
+
+/* Visor Markdown: ajustes finos sobre @tailwindcss/typography. */
+.markdown-viewer .prose {
+  max-width: none;
+}
+.markdown-viewer .prose pre {
+  overflow-x: auto;
+  border-radius: 0.5rem;
+}
+.markdown-viewer .prose table {
+  display: block;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+.markdown-viewer .prose :where(code):not(:where(pre code)) {
+  border-radius: 0.25rem;
+  background-color: var(--muted);
+  padding: 0.125rem 0.3rem;
+  font-weight: 500;
+}
+.markdown-viewer .prose :where(code):not(:where(pre code))::before,
+.markdown-viewer .prose :where(code):not(:where(pre code))::after {
+  content: none;
+}
+.markdown-viewer .prose input[type='checkbox'] {
+  margin-inline-end: 0.4rem;
+  vertical-align: middle;
+}
+
+/* Documentación Markdown premium: prose + bloques + resaltado seguro. */
+.markdown-viewer .prose h1,
+.markdown-viewer .prose h2,
+.markdown-viewer .prose h3,
+.markdown-viewer .prose h4,
+.markdown-viewer .prose h5,
+.markdown-viewer .prose h6 {
+  color: var(--primary);
+  letter-spacing: -0.01em;
+}
+.markdown-viewer .prose h1,
+.markdown-viewer .prose h2 {
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 0.45em;
+}
+.markdown-viewer .prose h1 {
+  font-weight: 750;
+}
+.markdown-viewer .prose h2,
+.markdown-viewer .prose h3 {
+  margin-top: 1.5em;
+}
+.markdown-viewer .prose a {
+  color: var(--primary);
+  text-underline-offset: 0.2em;
+}
+.markdown-viewer .prose a:hover {
+  text-decoration: underline;
+}
+.markdown-viewer .prose blockquote {
+  border-left-color: var(--primary);
+  border-radius: 0 0.5rem 0.5rem 0;
+  background-color: var(--muted);
+  color: var(--muted-foreground);
+  padding: 0.75rem 1rem;
+}
+.markdown-viewer .prose blockquote p:first-of-type::before,
+.markdown-viewer .prose blockquote p:last-of-type::after {
+  content: none;
+}
+.markdown-viewer .prose :not(pre) > code {
+  color: var(--primary);
+}
+.markdown-viewer .prose pre {
+  background-color: #0f172a;
+  border: 1px solid #1e293b;
+  border-radius: 0.75rem;
+  color: #f8fafc;
+  padding: 1rem 1.125rem;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.04);
+}
+.markdown-viewer .prose pre code {
+  background: transparent;
+  color: inherit;
+  padding: 0;
+  font-weight: 400;
+}
+.markdown-viewer .prose table {
+  width: max-content;
+  min-width: 100%;
+  border-collapse: collapse;
+}
+.markdown-viewer .prose :where(th, td) {
+  border: 1px solid var(--border);
+  padding: 0.55rem 0.75rem;
+}
+.markdown-viewer .prose th {
+  background-color: var(--muted);
+  color: var(--foreground);
+  font-weight: 650;
+}
+.markdown-viewer .prose tbody tr:nth-child(even) {
+  background-color: color-mix(in oklab, var(--muted) 45%, transparent);
+}
+.markdown-viewer .hljs-keyword {
+  color: #c4b5fd;
+  font-weight: 600;
+}
+.markdown-viewer .hljs-string {
+  color: #86efac;
+}
+.markdown-viewer .hljs-comment {
+  color: #94a3b8;
+  font-style: italic;
+}
+.markdown-viewer .hljs-number {
+  color: #fca5a5;
+}
+.markdown-viewer .hljs-literal {
+  color: #fbbf24;
 }

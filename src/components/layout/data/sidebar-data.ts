@@ -3,6 +3,7 @@ import {
   LayoutDashboard,
   FlaskConical,
   BarChart3,
+  BookOpen,
   Bug,
   Variable,
   Container,
@@ -54,6 +55,11 @@ export const sidebarData: SidebarData = {
           title: 'Reportes',
           url: '/reports',
           icon: BarChart3,
+        },
+        {
+          title: 'Docs Casos de Prueba',
+          url: '/docs',
+          icon: BookOpen,
         },
         {
           title: 'Evidencia de fallos',

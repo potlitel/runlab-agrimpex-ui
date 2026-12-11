@@ -6,9 +6,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { ScrollArea } from '@/components/ui/scroll-area'
-import type { SystemUpdate, SystemUpdateRepoStatus, DeploymentView, SystemDeploymentMode, SystemDeployment } from '@/types/contract'
-import { deploymentView } from '../system-updates'
-import { repoStatusView } from '../system-updates'
+import type { SystemUpdate, SystemUpdateRepoStatus, DeploymentView, SystemDeploymentMode } from '@/types/contract'
+import { deploymentView, repoStatusView } from '../system-updates'
 import type { SystemUpdateResult, useSystemSettings } from '../use-system-settings'
 
 type Props = {

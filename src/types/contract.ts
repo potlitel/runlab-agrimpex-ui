@@ -2,7 +2,6 @@
  * Tipos del contrato REST/Socket.io con runlab-agrimpex-api.
  * Tipos espejo a mano (sin codegen); todos los payloads de socket incluyen profileId.
  */
-
 import type { ProfileAvatar } from '@/lib/profile-avatar'
 
 export type { AvatarStyleId, ProfileAvatar } from '@/lib/profile-avatar'
@@ -15,7 +14,9 @@ export class ApiError extends Error {
   constructor(status: number, payload: unknown, message?: string) {
     const msg =
       message ??
-      (typeof payload === 'object' && payload && 'error' in (payload as Record<string, unknown>)
+      (typeof payload === 'object' &&
+      payload &&
+      'error' in (payload as Record<string, unknown>)
         ? String((payload as Record<string, unknown>).error)
         : `API error ${status}`)
     super(msg)
@@ -34,7 +35,8 @@ export interface Profile {
   [key: string]: unknown
 }
 
-export type CreateProfileTestDataMode = 'defaults' | 'template' | 'active' | 'none'
+export type CreateProfileTestDataMode =
+  'defaults' | 'template' | 'active' | 'none'
 
 export interface ProfileTestDataDefaults {
   txtFolderPath: string
@@ -78,7 +80,10 @@ export const EVIDENCE_DEFAULTS = {
   imageQuality: 90,
   scale: 'css',
   screenshotTimeout: 30000,
-} as const satisfies Pick<Required<EvidenceConfig>, 'imageFormat' | 'imageQuality' | 'scale'> & {
+} as const satisfies Pick<
+  Required<EvidenceConfig>,
+  'imageFormat' | 'imageQuality' | 'scale'
+> & {
   screenshotTimeout: number
 }
 
@@ -94,11 +99,7 @@ export interface EvidenceConfig {
 
 // ── Aplicaciones bajo prueba (runtime) ────────────────────────────────────
 export type RuntimeAppStatus =
-  | 'not-configured'
-  | 'unknown'
-  | 'starting'
-  | 'running'
-  | 'down'
+  'not-configured' | 'unknown' | 'starting' | 'running' | 'down'
 
 export type RuntimeAppHealthExpected = 'http' | '2xx' | 'json'
 
@@ -165,6 +166,12 @@ export interface Config {
   seleniumRemoteUrl?: string
   errorImagesPath?: string
   jsonDataPath?: string
+  /** Ruta de documentación Markdown; vacío usa `<projectPath>/docs`. */
+  docsPath?: string
+  /** Adjuntar el reporte Markdown que genere la suite tras cada corrida. */
+  testReportEnabled?: boolean
+  /** Archivo, carpeta o glob del reporte Markdown (vacío = patrones convencionales). */
+  testReportPath?: string
   projectFeatures?: ProjectFeatures
   evidence?: EvidenceConfig
   runtimeApps?: RuntimeApp[]
@@ -251,6 +258,105 @@ export interface TestFileResponse {
   [key: string]: unknown
 }
 
+// ── Documentación Markdown ───────────────────────────────────────────────
+/** Origen de la documentación/reporte: configurado, autodetectado o generado. */
+export type MarkdownSource =
+  'configured' | 'autodetected' | 'playwright' | string
+
+export interface MarkdownFile {
+  name: string
+  path: string
+  relativePath: string
+  size: number
+  mtime: string
+  mtimeMs?: number
+  extension?: string
+  origin?: string
+  [key: string]: unknown
+}
+
+export type MarkdownDoc = MarkdownFile
+export type MarkdownDocument = MarkdownFile
+
+export interface MarkdownScanLimits {
+  maxBytes?: number
+  maxFiles?: number
+  maxDepth?: number
+  [key: string]: unknown
+}
+
+export interface MarkdownScanResult {
+  source?: MarkdownSource
+  rootSource?: MarkdownSource
+  configured?: boolean
+  docsPath?: string
+  docsRoot?: string | null
+  root?: string | null
+  rootRelative?: string
+  projectPathStatus?: string
+  exists?: boolean
+  readable?: boolean
+  isDirectory?: boolean
+  markdownCount?: number
+  files?: MarkdownFile[]
+  status?: string
+  error?: string | null
+  message?: string
+  checkedAt?: string
+  truncated?: boolean
+  warnings?: string[]
+  limits?: MarkdownScanLimits
+  [key: string]: unknown
+}
+
+export type DocsListResponse = MarkdownScanResult
+export type DocsScanResponse = MarkdownScanResult
+
+export interface DocsContentResponse extends MarkdownFile {
+  content: string
+  encoding?: string
+  source?: MarkdownSource
+  rootSource?: MarkdownSource
+  docsPath?: string
+  docsRoot?: string | null
+  rootRelative?: string
+  status?: string
+  [key: string]: unknown
+}
+
+export interface MarkdownReportDiagnostic {
+  status?: string
+  error?: string
+  message?: string
+  source?: MarkdownSource
+  sourcePattern?: string
+  checkedAt?: string
+  [key: string]: unknown
+}
+
+export interface MarkdownReportAttachment {
+  name?: string
+  assetPath?: string
+  path?: string
+  mtime?: string | null
+  mtimeMs?: number
+  size?: number | null
+  source?: MarkdownSource | null
+  originalName?: string
+  contentType?: string
+  origin?: string
+  sourcePattern?: string
+  relativeSourcePath?: string
+  createdAt?: string
+  extension?: string
+  encoding?: string
+  sha256?: string
+  [key: string]: unknown
+}
+
+export type MarkdownReport = MarkdownReportAttachment
+export type ReportMarkdown = MarkdownReportAttachment
+
 // ── Reports ──────────────────────────────────────────────────────────────
 export interface ReportSummary {
   total: number
@@ -260,6 +366,12 @@ export interface ReportSummary {
   skipped?: number
   duration?: number
   previewImage?: string | null
+  markdownReport?: MarkdownReportAttachment | null
+  markdownReportPath?: string | null
+  markdownReportName?: string | null
+  markdownReportSize?: number | null
+  markdownReportMtime?: string | null
+  markdownReportSource?: MarkdownSource | null
   [key: string]: unknown
 }
 
@@ -267,6 +379,15 @@ export interface ReportListItem {
   id: string
   timestamp?: string
   summary: ReportSummary
+  markdownReport?: MarkdownReportAttachment | null
+  markdownReportPath?: string | null
+  markdownReportName?: string | null
+  markdownReportSize?: number | null
+  markdownReportMtime?: string | null
+  markdownReportSource?: MarkdownSource | null
+  markdownReportStatus?: string | null
+  markdownReportError?: string | null
+  markdownReportDiagnostic?: MarkdownReportDiagnostic | null
   [key: string]: unknown
 }
 
@@ -319,7 +440,11 @@ export interface EvidenceIntegrityIssue {
 export interface EvidenceIntegrity {
   issues?: EvidenceIntegrityIssue[]
   missingScreenshots?: Array<{ testId?: string | null; name?: string }>
-  invalidImages?: Array<{ testId?: string | null; name?: string; message?: string }>
+  invalidImages?: Array<{
+    testId?: string | null
+    name?: string
+    message?: string
+  }>
   [key: string]: unknown
 }
 
@@ -331,6 +456,15 @@ export interface ReportDetail {
   integrity?: EvidenceIntegrity
   /** Variables RUNLAB_SCREENSHOT_* efectivas de la corrida. */
   evidenceEnv?: Record<string, string>
+  markdownReport?: MarkdownReportAttachment | null
+  markdownReportPath?: string | null
+  markdownReportName?: string | null
+  markdownReportSize?: number | null
+  markdownReportMtime?: string | null
+  markdownReportSource?: MarkdownSource | null
+  markdownReportStatus?: string | null
+  markdownReportError?: string | null
+  markdownReportDiagnostic?: MarkdownReportDiagnostic | null
   [key: string]: unknown
 }
 
@@ -353,19 +487,10 @@ export interface ReportsAnalytics {
 
 // ── Report PDF export (contrato C3a esperado) ───────────────────────────
 export type ReportRunExportSectionId =
-  | 'cover'
-  | 'summary'
-  | 'tests'
-  | 'evidence'
-  | 'footer'
+  'cover' | 'summary' | 'tests' | 'evidence' | 'footer'
 
 export type ReportAnalyticsExportSectionId =
-  | 'cover'
-  | 'kpis'
-  | 'trend'
-  | 'byFile'
-  | 'recentRuns'
-  | 'footer'
+  'cover' | 'kpis' | 'trend' | 'byFile' | 'recentRuns' | 'footer'
 
 export interface ReportExportProfile {
   id?: string

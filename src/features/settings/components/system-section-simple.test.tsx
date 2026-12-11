@@ -28,7 +28,7 @@ function makeSettings(overrides: Partial<UseSystemSettingsReturn> = {}): UseSyst
 
 describe('SystemSection - deployment', () => {
   it('muestra Imagen Docker cuando deployment.mode es image', () => {
-    const { container } = render(
+    render(
       <SystemSection
         settings={makeSettings({
           updates: { enabled: true, repos: [] },
@@ -37,18 +37,15 @@ describe('SystemSection - deployment', () => {
         })}
       />
     )
-    
-    // Imprimimos el HTML para depurar
-    console.log(container.innerHTML)
-    
+
     // Buscamos el badge con el texto "Imagen Docker"
     const badge = screen.getByText('Imagen Docker')
     expect(badge).toBeTruthy()
-    
+
     // Si no funciona, intentamos encontrarlo por su contenido HTML
     const badgeByContent = screen.getByText(/Imagen Docker/)
     expect(badgeByContent).toBeTruthy()
-    
+
     // Y también por su data-testid
     const badgeByTestId = screen.getByTestId('enabled-badge')
     expect(badgeByTestId).toBeTruthy()

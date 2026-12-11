@@ -1,5 +1,15 @@
 import { useState } from 'react'
-import { Copy, Eye, FileDown, ImageIcon, Mail, MessageCircle, SlidersHorizontal } from 'lucide-react'
+import type { ReportListItem } from '@/types/contract'
+import {
+  Copy,
+  Eye,
+  FileDown,
+  FileText,
+  ImageIcon,
+  Mail,
+  MessageCircle,
+  SlidersHorizontal,
+} from 'lucide-react'
 import { toast } from 'sonner'
 import { reportsApi } from '@/lib/api'
 import { Badge } from '@/components/ui/badge'
@@ -19,10 +29,15 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
-import type { ReportListItem } from '@/types/contract'
-import { RUN_PDF_SECTIONS, exportRunPdf, type RunExportSection } from '../pdf/export-reports'
+import { downloadReportMarkdown, getReportMarkdown } from '../markdown-report'
+import {
+  RUN_PDF_SECTIONS,
+  exportRunPdf,
+  type RunExportSection,
+} from '../pdf/export-reports'
 import { shareRunPdf, type ShareChannel } from '../pdf/share-reports'
 import { ExportPdfDialog } from './export-pdf-dialog'
+import { ReportMarkdownViewer } from './report-markdown-viewer'
 
 type ReportsListProps = {
   reports: ReportListItem[]
@@ -61,7 +76,9 @@ function PreviewThumb({
     return (
       <div
         className='flex h-16 w-28 items-center justify-center rounded-lg border border-dashed bg-muted/30 text-muted-foreground'
-        title={preview ? 'No se pudo cargar la imagen' : 'Sin imagen disponible'}
+        title={
+          preview ? 'No se pudo cargar la imagen' : 'Sin imagen disponible'
+        }
       >
         <ImageIcon className='size-5' />
       </div>
@@ -71,7 +88,7 @@ function PreviewThumb({
     <button
       type='button'
       onClick={() => onSelect(reportId)}
-      className='group relative block overflow-hidden rounded-lg border bg-muted/30 shadow-sm transition-all hover:border-primary/40 hover:shadow-md focus:outline-none focus:ring-2 focus:ring-ring'
+      className='group relative block overflow-hidden rounded-lg border bg-muted/30 shadow-sm transition-all hover:border-primary/40 hover:shadow-md focus:ring-2 focus:ring-ring focus:outline-none'
       title='Ver reporte'
     >
       <img
@@ -93,8 +110,36 @@ export function ReportsList({
   onSelect,
 }: ReportsListProps) {
   const [exportingId, setExportingId] = useState<string | null>(null)
-  const [sharing, setSharing] = useState<{ id: string; channel: ShareChannel } | null>(null)
-  const [customizeReport, setCustomizeReport] = useState<ReportListItem | null>(null)
+  const [sharing, setSharing] = useState<{
+    id: string
+    channel: ShareChannel
+  } | null>(null)
+  const [customizeReport, setCustomizeReport] = useState<ReportListItem | null>(
+    null
+  )
+  const [downloadingMd, setDownloadingMd] = useState<string | null>(null)
+  const [markdownView, setMarkdownView] = useState<{
+    id: string
+    report: ReportListItem
+  } | null>(null)
+
+  const handleDownloadMarkdown = async (report: ReportListItem) => {
+    const attachment = getReportMarkdown(report)
+    if (!attachment) return
+    setDownloadingMd(report.id)
+    try {
+      await downloadReportMarkdown(report.id, attachment)
+      toast.success('Reporte Markdown descargado')
+    } catch (e) {
+      toast.error(
+        e instanceof Error
+          ? e.message
+          : 'No se pudo descargar el reporte Markdown'
+      )
+    } finally {
+      setDownloadingMd(null)
+    }
+  }
 
   const handleDirectExport = async (report: ReportListItem) => {
     setExportingId(report.id)
@@ -122,7 +167,11 @@ export function ReportsList({
         fallbackReport: report,
       })
       if (result.status === 'shared') {
-        toast.success(channel === 'whatsapp' ? 'Reporte compartido por WhatsApp' : 'Reporte compartido por correo')
+        toast.success(
+          channel === 'whatsapp'
+            ? 'Reporte compartido por WhatsApp'
+            : 'Reporte compartido por correo'
+        )
       } else if (result.status === 'fallback') {
         toast.info(
           channel === 'whatsapp'
@@ -131,7 +180,9 @@ export function ReportsList({
         )
       }
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'No se pudo compartir el PDF')
+      toast.error(
+        e instanceof Error ? e.message : 'No se pudo compartir el PDF'
+      )
     } finally {
       setSharing(null)
     }
@@ -141,8 +192,12 @@ export function ReportsList({
     <Card>
       <CardHeader className='border-b pb-4'>
         <div className='flex items-center justify-between gap-2'>
-          <CardTitle className='text-base font-semibold'>Historial de ejecuciones</CardTitle>
-          <Badge variant='secondary' className='tabular-nums'>{reports.length}</Badge>
+          <CardTitle className='text-base font-semibold'>
+            Historial de ejecuciones
+          </CardTitle>
+          <Badge variant='secondary' className='tabular-nums'>
+            {reports.length}
+          </Badge>
         </div>
         <p className='mt-1 text-sm text-muted-foreground'>
           Reportes generados por el perfil activo
@@ -165,36 +220,58 @@ export function ReportsList({
           <Table>
             <TableHeader>
               <TableRow className='hover:bg-transparent'>
-                <TableHead className='w-[140px] ps-6 text-xs font-semibold uppercase tracking-wide text-muted-foreground'>Evidencia</TableHead>
-                <TableHead className='text-xs font-semibold uppercase tracking-wide text-muted-foreground'>Fecha</TableHead>
-                <TableHead className='text-xs font-semibold uppercase tracking-wide text-muted-foreground'>Reporte</TableHead>
-                <TableHead className='text-end text-xs font-semibold uppercase tracking-wide text-muted-foreground'>Total</TableHead>
-                <TableHead className='text-end text-xs font-semibold uppercase tracking-wide text-muted-foreground'>Pasados</TableHead>
-                <TableHead className='text-end text-xs font-semibold uppercase tracking-wide text-muted-foreground'>Fallidos</TableHead>
-                <TableHead className='text-end text-xs font-semibold uppercase tracking-wide text-muted-foreground'>Duración</TableHead>
-                <TableHead className='pe-6 text-end text-xs font-semibold uppercase tracking-wide text-muted-foreground'>Acciones</TableHead>
+                <TableHead className='w-[140px] ps-6 text-xs font-semibold tracking-wide text-muted-foreground uppercase'>
+                  Evidencia
+                </TableHead>
+                <TableHead className='text-xs font-semibold tracking-wide text-muted-foreground uppercase'>
+                  Fecha
+                </TableHead>
+                <TableHead className='text-xs font-semibold tracking-wide text-muted-foreground uppercase'>
+                  Reporte
+                </TableHead>
+                <TableHead className='text-end text-xs font-semibold tracking-wide text-muted-foreground uppercase'>
+                  Total
+                </TableHead>
+                <TableHead className='text-end text-xs font-semibold tracking-wide text-muted-foreground uppercase'>
+                  Pasados
+                </TableHead>
+                <TableHead className='text-end text-xs font-semibold tracking-wide text-muted-foreground uppercase'>
+                  Fallidos
+                </TableHead>
+                <TableHead className='text-end text-xs font-semibold tracking-wide text-muted-foreground uppercase'>
+                  Duración
+                </TableHead>
+                <TableHead className='pe-6 text-end text-xs font-semibold tracking-wide text-muted-foreground uppercase'>
+                  Acciones
+                </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {reports.map((report) => {
-                const failed = (report.summary.failed ?? 0) + (report.summary.errors ?? 0)
+                const failed =
+                  (report.summary.failed ?? 0) + (report.summary.errors ?? 0)
                 const preview = report.summary.previewImage
-                const busy = exportingId === report.id || sharing?.id === report.id
+                const markdown = getReportMarkdown(report)
+                const busy =
+                  exportingId === report.id || sharing?.id === report.id
                 return (
                   <TableRow key={report.id} className='group/row'>
-                    <TableCell className='ps-6 py-3'>
+                    <TableCell className='py-3 ps-6'>
                       <PreviewThumb
                         reportId={report.id}
                         preview={preview}
                         onSelect={onSelect}
                       />
                     </TableCell>
-                    <TableCell className='whitespace-nowrap text-sm text-foreground/90'>
+                    <TableCell className='text-sm whitespace-nowrap text-foreground/90'>
                       {formatDate(report.timestamp)}
                     </TableCell>
                     <TableCell className='max-w-[260px]'>
                       <div className='flex items-center gap-2'>
-                        <span className='block truncate font-mono text-xs text-muted-foreground' title={report.id}>
+                        <span
+                          className='block truncate font-mono text-xs text-muted-foreground'
+                          title={report.id}
+                        >
                           {report.id}
                         </span>
                         <Button
@@ -208,19 +285,39 @@ export function ReportsList({
                         </Button>
                       </div>
                     </TableCell>
-                    <TableCell className='text-end text-sm font-medium tabular-nums'>{report.summary.total}</TableCell>
-                    <TableCell className='text-end text-sm font-medium tabular-nums text-emerald-600 dark:text-emerald-400'>
+                    <TableCell className='text-end text-sm font-medium tabular-nums'>
+                      {report.summary.total}
+                    </TableCell>
+                    <TableCell className='text-end text-sm font-medium text-emerald-600 tabular-nums dark:text-emerald-400'>
                       {report.summary.passed}
                     </TableCell>
-                    <TableCell className='text-end text-sm font-medium tabular-nums text-red-600 dark:text-red-400'>
+                    <TableCell className='text-end text-sm font-medium text-red-600 tabular-nums dark:text-red-400'>
                       {failed}
                     </TableCell>
-                    <TableCell className='text-end text-sm tabular-nums text-muted-foreground'>
-                      {report.summary.duration != null ? `${report.summary.duration.toFixed(1)}s` : '—'}
+                    <TableCell className='text-end text-sm text-muted-foreground tabular-nums'>
+                      {report.summary.duration != null
+                        ? `${report.summary.duration.toFixed(1)}s`
+                        : '—'}
                     </TableCell>
                     <TableCell className='pe-6'>
                       <div className='flex justify-end gap-2'>
-                        <Button size='sm' variant='outline' onClick={() => onSelect(report.id)}>
+                        {markdown && (
+                          <Button
+                            size='sm'
+                            variant='outline'
+                            onClick={() =>
+                              setMarkdownView({ id: report.id, report })
+                            }
+                            title={markdown.name || 'Ver reporte Markdown'}
+                          >
+                            <FileText className='size-4' /> Ver Reporte (MD)
+                          </Button>
+                        )}
+                        <Button
+                          size='sm'
+                          variant='outline'
+                          onClick={() => onSelect(report.id)}
+                        >
                           <Eye className='size-4' /> Ver
                         </Button>
                         <DropdownMenu>
@@ -231,16 +328,42 @@ export function ReportsList({
                             </Button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align='end'>
-                            <DropdownMenuItem onClick={() => void handleDirectExport(report)}>
-                              <FileDown className='size-4' /> Exportar PDF integral
+                            <DropdownMenuItem
+                              onClick={() => void handleDirectExport(report)}
+                            >
+                              <FileDown className='size-4' /> Exportar PDF
+                              integral
                             </DropdownMenuItem>
-                            <DropdownMenuItem onClick={() => setCustomizeReport(report)}>
-                              <SlidersHorizontal className='size-4' /> Personalizar PDF…
+                            <DropdownMenuItem
+                              onClick={() => setCustomizeReport(report)}
+                            >
+                              <SlidersHorizontal className='size-4' />{' '}
+                              Personalizar PDF…
                             </DropdownMenuItem>
-                            <DropdownMenuItem onClick={() => void handleShare(report, 'whatsapp')}>
-                              <MessageCircle className='size-4' /> Compartir por WhatsApp
+                            {markdown && (
+                              <DropdownMenuItem
+                                onClick={() =>
+                                  void handleDownloadMarkdown(report)
+                                }
+                                disabled={downloadingMd === report.id}
+                              >
+                                <FileText className='size-4' />{' '}
+                                {downloadingMd === report.id
+                                  ? 'Descargando…'
+                                  : 'Descargar MD'}
+                              </DropdownMenuItem>
+                            )}
+                            <DropdownMenuItem
+                              onClick={() =>
+                                void handleShare(report, 'whatsapp')
+                              }
+                            >
+                              <MessageCircle className='size-4' /> Compartir por
+                              WhatsApp
                             </DropdownMenuItem>
-                            <DropdownMenuItem onClick={() => void handleShare(report, 'email')}>
+                            <DropdownMenuItem
+                              onClick={() => void handleShare(report, 'email')}
+                            >
                               <Mail className='size-4' /> Compartir por correo
                             </DropdownMenuItem>
                           </DropdownMenuContent>
@@ -264,11 +387,31 @@ export function ReportsList({
         title='Personalizar PDF de corrida'
         description='Selecciona las secciones que quieres incluir en el PDF integral.'
         sections={[
-          { id: 'cover', label: 'Portada', description: 'Perfil, reporte, fecha y generación.' },
-          { id: 'summary', label: 'Resumen ejecutivo', description: 'Totales, pasados, fallidos y duración.' },
-          { id: 'tests', label: 'Resultados por test', description: 'Estado, duración y error/salida.' },
-          { id: 'evidence', label: 'Evidencias', description: 'Imágenes adjuntas y otros adjuntos listados.' },
-          { id: 'footer', label: 'Pie', description: 'Fecha de generación y paginación.' },
+          {
+            id: 'cover',
+            label: 'Portada',
+            description: 'Perfil, reporte, fecha y generación.',
+          },
+          {
+            id: 'summary',
+            label: 'Resumen ejecutivo',
+            description: 'Totales, pasados, fallidos y duración.',
+          },
+          {
+            id: 'tests',
+            label: 'Resultados por test',
+            description: 'Estado, duración y error/salida.',
+          },
+          {
+            id: 'evidence',
+            label: 'Evidencias',
+            description: 'Imágenes adjuntas y otros adjuntos listados.',
+          },
+          {
+            id: 'footer',
+            label: 'Pie',
+            description: 'Fecha de generación y paginación.',
+          },
         ]}
         defaultSections={[...RUN_PDF_SECTIONS]}
         onConfirm={async (sections) => {
@@ -281,6 +424,17 @@ export function ReportsList({
           })
           toast.success('PDF generado correctamente')
         }}
+      />
+
+      <ReportMarkdownViewer
+        open={markdownView != null}
+        onOpenChange={(open) => {
+          if (!open) setMarkdownView(null)
+        }}
+        reportId={markdownView?.id ?? null}
+        attachment={
+          markdownView ? getReportMarkdown(markdownView.report) : null
+        }
       />
     </Card>
   )

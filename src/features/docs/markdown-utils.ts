@@ -1,0 +1,94 @@
+const SAFE_PROTOCOLS = new Set(['http:', 'https:', 'mailto:'])
+
+/** Detecta caracteres de control sin usar una regex con clases problemáticas. */
+function hasControlChars(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i)
+    if (code <= 0x1f || code === 0x7f) return true
+  }
+  return false
+}
+
+function stripControlChars(value: string): string {
+  let out = ''
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i)
+    if (code > 0x1f && code !== 0x7f) out += value[i]
+  }
+  return out
+}
+
+/**
+ * Sólo permite enlaces/imágenes `http`, `https`, `mailto` y rutas relativas.
+ * Rechaza `javascript:`, `data:`, `vbscript:`, `file:` y caracteres de control.
+ */
+export function safeMarkdownUrlTransform(url: string): string {
+  if (typeof url !== 'string') return ''
+  const trimmed = url.trim()
+  if (!trimmed) return ''
+  // Caracteres de control o espacios embebidos en el esquema: se descartan.
+  if (hasControlChars(trimmed)) return ''
+  if (trimmed.startsWith('//')) return ''
+  const schemeMatch = /^([a-zA-Z][a-zA-Z0-9+.-]*):/.exec(trimmed)
+  if (schemeMatch) {
+    try {
+      const parsed = new URL(trimmed)
+      if (!SAFE_PROTOCOLS.has(parsed.protocol.toLowerCase())) return ''
+      return trimmed
+    } catch {
+      return ''
+    }
+  }
+  return trimmed
+}
+
+export function markdownDownloadName(
+  name?: string,
+  fallback = 'documento.md'
+): string {
+  const raw =
+    String(name || '')
+      .replace(/\\/g, '/')
+      .split('/')
+      .pop() || ''
+  let base = stripControlChars(raw).replace(/\.\.+/g, '.').trim()
+  base = base
+    .replace(/[^A-Za-z0-9._ -]+/g, '-')
+    .replace(/\s+/g, ' ')
+    .trim()
+  if (!base) base = fallback
+  if (!/\.md$/i.test(base))
+    base = `${base.replace(/\.+$/, '') || 'documento'}.md`
+  return base
+}
+
+export function formatMarkdownBytes(bytes?: number | null): string {
+  if (bytes == null || Number.isNaN(Number(bytes))) return '—'
+  const value = Number(bytes)
+  if (value < 1024) return `${value} B`
+  if (value < 1024 * 1024) return `${(value / 1024).toFixed(1)} KB`
+  return `${(value / (1024 * 1024)).toFixed(2)} MB`
+}
+
+export function formatMarkdownDate(value?: string | null): string {
+  if (!value) return '—'
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString()
+}
+
+export function triggerBlobDownload(content: string, filename: string) {
+  const blob = new Blob([content], { type: 'text/markdown; charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  try {
+    const anchor = document.createElement('a')
+    anchor.href = url
+    anchor.download = filename
+    anchor.rel = 'noreferrer'
+    document.body.appendChild(anchor)
+    anchor.click()
+    anchor.remove()
+  } finally {
+    // Dar tiempo al navegador a iniciar la descarga antes de revocar.
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
+}

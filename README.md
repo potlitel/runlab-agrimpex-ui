@@ -813,7 +813,8 @@ El kit de tests ya está montado en su ruta original, así que los perfiles cons
 
 - **Dashboard (`/`)**: consola y resultados de la ejecución en vivo del perfil activo.
 - **Tests (`/tests`)**: proyecto de pruebas visible/configurado, catálogo de specs, configuración de corrida, consola/resultados y visor de archivos del proyecto.
-- **Reportes (`/reports`)**: historial, analítica y detalle de ejecuciones. El historial incluye una **miniatura de evidencia** por reporte (cuando el run genera imagen/`summary.previewImage`) y el detalle permite visualizar adjuntos/evidencias de imagen por test.
+- **Reportes (`/reports`)**: historial, analítica y detalle de ejecuciones. El historial incluye una **miniatura de evidencia** por reporte (cuando el run genera imagen/`summary.previewImage`) y el detalle permite visualizar adjuntos/evidencias de imagen por test. Si el run adjunta un `.md`, aparece **Ver Reporte (MD)** y **Descargar MD**.
+- **Documentación (`/docs`)**: explorador de los archivos Markdown del proyecto (`docs/` por defecto o `docsPath`), con filtro, metadatos y visor seguro con GFM (tablas, listas de tareas, código), copiar y descargar.
 - **Evidencia de fallos (`/errors`)**: galería de capturas/evidencias generadas durante corridas.
 - **Entornos (`/env`)**: edición de archivos `.env` del proyecto y entornos/variables guardados por perfil.
 - **Docker (`/docker`)**: estado del Docker de la **workstation asignada al perfil** (agente conectado, grid, contenedores y diagnóstico) y acciones asociadas. Ver [Arquitectura distribuida del módulo Docker](#arquitectura-distribuida-del-módulo-docker).
@@ -938,6 +939,19 @@ En la vista `/tests`:
 
 > Si al ejecutar aparece «Project path not configured», configura el proyecto en **Ajustes > Proyecto** (ruta del proyecto y comando Playwright) y actualiza el catálogo.
 
+## Documentación Markdown y reportes MD
+
+La vista **Documentación (`/docs`)** lista recursivamente los archivos `.md` (`.MD` incluido) de la carpeta configurada y los abre en un visor reutilizable (`src/features/docs/markdown-viewer.tsx`):
+
+- **Render seguro:** `react-markdown` + `remark-gfm`, sin `dangerouslySetInnerHTML` ni HTML crudo; enlaces/imágenes limitados a `http`, `https`, `mailto` y rutas relativas.
+- **Formato:** encabezados, párrafos, listas, listas de tareas, tablas GFM, blockquotes, código inline/fenced, tachado y separadores con estilo `prose` (claro/oscuro) y scroll horizontal en tablas/código.
+- **Acciones:** copiar contenido raw, copiar ruta, descargar `.md`, recargar y reintentar; metadatos de nombre, ruta relativa, tamaño y fecha.
+- **Descubrimiento:** `docsPath` vacío usa `<projectPath>/docs`; la API sólo lee dentro de `projectPath` (contención por `realpath`, rechazo de traversal/symlinks/NUL) y limita tamaño y cantidad de archivos.
+
+Los **reportes de pruebas** pueden adjuntar un `.md` por corrida cuando `testReportEnabled` está activo. La API copia el archivo generado a los assets del run (`markdown/<nombre>.md`, sin sobrescribir) y propaga `markdownReport` más los alias `markdownReportPath`, `markdownReportName`, `markdownReportSize`, `markdownReportMtime`, `markdownReportSource`, `markdownReportStatus`, `markdownReportError` y `summary.markdownReport*`. El fallo al localizar/copiar el reporte **no bloquea** la ejecución. En el historial y el detalle, **Ver Reporte (MD)** abre el visor y **Descargar MD** baja el archivo respetando el perfil activo (`X-Profile-Id`).
+
+La configuración se guarda en `profiles/<id>/config.json`; los campos nuevos son opcionales y los reportes antiguos siguen funcionando sin migración. Rollback: retirar `docsPath`, `testReportEnabled` y `testReportPath` de la configuración y eliminar `src/features/docs/` más las acciones MD de reportes.
+
 ## Configuración del proyecto y `playwrightCmd`
 
 La configuración por perfil se gestiona en **Ajustes > Proyecto** (persistida por la API en `profiles/<id>/config.json`).
@@ -955,6 +969,8 @@ Campos principales:
   - Si usas `npx playwright test` como base, el comando resultante será incorrecto (duplicará `test`).
 - **Comando Pytest (`pytestCmd`)**: campo **deprecado** mantenido por compatibilidad; para proyectos Playwright usa `playwrightCmd`.
 - Rutas opcionales de datos/evidencias y URL remota de Selenium/Grid según los módulos habilitados.
+- **Ruta de documentación (`docsPath`)**: carpeta cuyos `.md` se listan recursivamente en `/docs`. Vacío usa `<projectPath>/docs`; admite ruta relativa o absoluta **dentro** de `projectPath`. El botón **Escanear** valida y cuenta documentos sin guardar la configuración ni crear carpetas.
+- **Reportes de pruebas en Markdown (`testReportEnabled`, `testReportPath`)**: al activarlo, cada corrida busca el `.md` generado por la suite y lo adjunta al reporte para habilitar **Ver Reporte (MD)**. `testReportPath` admite archivo `.md`, carpeta o glob (`reports/**/*.md`); vacío usa patrones convencionales (`report.md`, `test-report.md`, `test-report-*.md`, `reports/**/*.md`, `test-results/**/*.md`, `playwright-report/**/*.md`).
 - **Evidencias de ejecución (Playwright) (`evidence`)**: permite definir overrides por perfil para `screenshot` (`always`/`only-on-failure`/`off`), `video`, `trace` y `fullPage`, además de `imageFormat`, `imageQuality` y `scale`. La opción *“Según proyecto (sin override)”* respeta el `playwright.config` del proyecto. Con `screenshot = always` se generan capturas también para tests pasados y el historial puede mostrar una foto por reporte.
 
 ### Evidencia gráfica: defaults, nombres y rollback
@@ -980,7 +996,8 @@ src/
   context/           # theme, layout, search, direction, font
   features/
     execution/       # dashboard, tests, catálogo, corrida, consola, visor de archivos
-    reports/         # historial y analítica
+    reports/         # historial y analítica, reportes Markdown
+    docs/            # documentación Markdown y visor seguro
     errors/          # evidencia de fallos
     environment/     # archivos .env y entornos guardados
     docker/          # control/estado Docker

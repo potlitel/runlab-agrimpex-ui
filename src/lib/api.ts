@@ -4,8 +4,6 @@ import axios, {
   type AxiosRequestConfig,
   type AxiosResponse,
 } from 'axios'
-import { normalizeProfileAvatar, type ProfileAvatar } from '@/lib/profile-avatar'
-import { profileStore } from '@/stores/profileStore'
 import {
   ApiError,
   type AutomationCheckResponse,
@@ -21,6 +19,9 @@ import {
   type DockerAgentsResponse,
   type DockerCheckResponse,
   type DockerStatus,
+  type DocsContentResponse,
+  type DocsListResponse,
+  type DocsScanResponse,
   type EnvFilesResponse,
   type EnvResponse,
   type EnvVar,
@@ -55,6 +56,11 @@ import {
   type TestTree,
   type TxtData,
 } from '@/types/contract'
+import { profileStore } from '@/stores/profileStore'
+import {
+  normalizeProfileAvatar,
+  type ProfileAvatar,
+} from '@/lib/profile-avatar'
 
 // Valor horneado: se usa hasta que el bootstrap aplica la configuración
 // pública servida en runtime (Ajustes > Stack permite cambiarla sin rebuild).
@@ -101,10 +107,18 @@ api.interceptors.response.use(
 // Helper para tipar respuestas (interceptor ya retorna data)
 const get = <T>(url: string, params?: unknown, config?: AxiosRequestConfig) =>
   api.get<T, T>(url, { ...config, params })
-const post = <T>(url: string, data?: unknown, params?: unknown, config?: AxiosRequestConfig) =>
-  api.post<T, T>(url, data, { ...config, params })
-const put = <T>(url: string, data?: unknown, params?: unknown, config?: AxiosRequestConfig) =>
-  api.put<T, T>(url, data, { ...config, params })
+const post = <T>(
+  url: string,
+  data?: unknown,
+  params?: unknown,
+  config?: AxiosRequestConfig
+) => api.post<T, T>(url, data, { ...config, params })
+const put = <T>(
+  url: string,
+  data?: unknown,
+  params?: unknown,
+  config?: AxiosRequestConfig
+) => api.put<T, T>(url, data, { ...config, params })
 const patch = <T>(url: string, data?: unknown, params?: unknown) =>
   api.patch<T, T>(url, data, { params })
 const del = <T>(url: string, params?: unknown) =>
@@ -158,10 +172,14 @@ export const reportsApi = {
   analytics: () => get<ReportsAnalytics>('/reports/analytics'),
   exportRun: (id: string) =>
     get<ReportRunExportPayload>(`/reports/${encodeURIComponent(id)}/export`),
-  exportAnalytics: () => get<ReportAnalyticsExportPayload>('/reports/analytics/export'),
-  delete: (id: string) => del<{ success: boolean }>(`/reports/${encodeURIComponent(id)}`),
-  downloadJsonUrl: (id: string) => `${getApiBaseUrl()}/reports/${encodeURIComponent(id)}/download/json`,
-  downloadHtmlUrl: (id: string) => `${getApiBaseUrl()}/reports/${encodeURIComponent(id)}/download/html`,
+  exportAnalytics: () =>
+    get<ReportAnalyticsExportPayload>('/reports/analytics/export'),
+  delete: (id: string) =>
+    del<{ success: boolean }>(`/reports/${encodeURIComponent(id)}`),
+  downloadJsonUrl: (id: string) =>
+    `${getApiBaseUrl()}/reports/${encodeURIComponent(id)}/download/json`,
+  downloadHtmlUrl: (id: string) =>
+    `${getApiBaseUrl()}/reports/${encodeURIComponent(id)}/download/html`,
   assetUrl: (id: string, assetPath: string) => {
     const encodedPath = String(assetPath)
       .replace(/\\/g, '/')
@@ -173,15 +191,61 @@ export const reportsApi = {
   },
 }
 
+// ── Documentación Markdown ───────────────────────────────────────────────
+const encodeDocName = (name: string) =>
+  String(name)
+    .replace(/\\/g, '/')
+    .split('/')
+    .filter(Boolean)
+    .map((segment) => encodeURIComponent(segment))
+    .join('/')
+
+export const docsApi = {
+  /** Lista recursiva de `.md` de la ruta de documentación del perfil. */
+  list: () => get<DocsListResponse>('/tests/docs'),
+  listDocs: () => get<DocsListResponse>('/tests/docs'),
+  getDocs: () => get<DocsListResponse>('/tests/docs'),
+  scan: (docsPath?: string | null) =>
+    post<DocsScanResponse>(
+      '/tests/docs/scan',
+      docsPath === undefined || docsPath === null ? {} : { docsPath }
+    ),
+  scanDocs: (docsPath?: string | null) =>
+    post<DocsScanResponse>(
+      '/tests/docs/scan',
+      docsPath === undefined || docsPath === null ? {} : { docsPath }
+    ),
+  getFile: (name: string) =>
+    get<DocsContentResponse>('/tests/docs/content', { name }),
+  content: (name: string) =>
+    get<DocsContentResponse>('/tests/docs/content', { name }),
+  getContent: (name: string) =>
+    get<DocsContentResponse>('/tests/docs/content', { name }),
+  open: (name: string) =>
+    get<DocsContentResponse>('/tests/docs/content', { name }),
+  read: (name: string) =>
+    get<DocsContentResponse>('/tests/docs/content', { name }),
+  downloadUrl: (name: string) =>
+    `${getApiBaseUrl()}/tests/docs/content?name=${encodeDocName(name)}`,
+}
+
 // ── Runtime apps (aplicaciones bajo prueba) ──────────────────────────────
 export const runtimeApi = {
   status: () => get<RuntimeAppsSnapshot>('/runtime/apps/status'),
   check: (id?: string) =>
-    post<RuntimeAppsSnapshot>(id ? `/runtime/apps/check/${encodeURIComponent(id)}` : '/runtime/apps/check'),
+    post<RuntimeAppsSnapshot>(
+      id
+        ? `/runtime/apps/check/${encodeURIComponent(id)}`
+        : '/runtime/apps/check'
+    ),
   start: (id: string) =>
-    post<RuntimeAppsActionResult>(`/runtime/apps/${encodeURIComponent(id)}/start`),
+    post<RuntimeAppsActionResult>(
+      `/runtime/apps/${encodeURIComponent(id)}/start`
+    ),
   stop: (id: string) =>
-    post<RuntimeAppsActionResult>(`/runtime/apps/${encodeURIComponent(id)}/stop`),
+    post<RuntimeAppsActionResult>(
+      `/runtime/apps/${encodeURIComponent(id)}/stop`
+    ),
   startAll: () => post<RuntimeAppsActionResult>('/runtime/apps/start-all'),
   stopAll: () => post<RuntimeAppsActionResult>('/runtime/apps/stop-all'),
 }
@@ -189,7 +253,8 @@ export const runtimeApi = {
 // ── Env / variables (.env files) ─────────────────────────────────────────
 export const envApi = {
   get: (file?: string) => get<EnvResponse>('/env', file ? { file } : undefined),
-  list: (file?: string) => get<EnvResponse>('/env', file ? { file } : undefined),
+  list: (file?: string) =>
+    get<EnvResponse>('/env', file ? { file } : undefined),
   files: () => get<EnvFilesResponse>('/env/files'),
   save: (vars: EnvVar[], file?: string) =>
     post<{ success: boolean }>('/env', { vars }, file ? { file } : undefined),
@@ -202,11 +267,18 @@ export const profilesApi = {
   list: () => get<Record<string, EnvVar[]>>('/profiles'),
   get: () => get<Record<string, EnvVar[]>>('/profiles'),
   create: (name: string, vars: EnvVar[]) =>
-    post<{ success: boolean }>(`/profiles/${encodeURIComponent(name)}`, { vars }),
+    post<{ success: boolean }>(`/profiles/${encodeURIComponent(name)}`, {
+      vars,
+    }),
   update: (name: string, vars: EnvVar[]) =>
-    post<{ success: boolean }>(`/profiles/${encodeURIComponent(name)}`, { vars }),
+    post<{ success: boolean }>(`/profiles/${encodeURIComponent(name)}`, {
+      vars,
+    }),
   rename: (name: string, newName: string) =>
-    patch<{ success: boolean }>(`/profiles/${encodeURIComponent(name)}/rename`, { newName }),
+    patch<{ success: boolean }>(
+      `/profiles/${encodeURIComponent(name)}/rename`,
+      { newName }
+    ),
   delete: (name: string) =>
     del<{ success: boolean }>(`/profiles/${encodeURIComponent(name)}`),
 }
@@ -219,7 +291,8 @@ export const dockerApi = {
   containers: () => get<unknown>('/docker/containers'),
   agents: () => get<DockerAgentsResponse>('/docker/agents'),
   startDesktop: () => post<unknown>('/docker/start-desktop'),
-  run: (action: string) => post<{ started: boolean }>('/docker/run', { action }),
+  run: (action: string) =>
+    post<{ started: boolean }>('/docker/run', { action }),
   stop: () => post<{ stopped: boolean }>('/docker/stop'),
   reportUrl: () => `${getApiBaseUrl()}/docker/report`,
 }
@@ -268,21 +341,36 @@ export const automationApi = {
     get<{ branches: string[] }>('/automation/branches', { installPath }),
   status: () => get<AutomationStatus>('/automation/status'),
   setupVenv: (projectPath?: string) =>
-    post<{ started: boolean }>('/automation/setup-venv', projectPath ? { projectPath } : {}),
+    post<{ started: boolean }>(
+      '/automation/setup-venv',
+      projectPath ? { projectPath } : {}
+    ),
   setupDeps: (projectPath?: string) =>
-    post<{ started: boolean }>('/automation/setup-deps', projectPath ? { projectPath } : {}),
+    post<{ started: boolean }>(
+      '/automation/setup-deps',
+      projectPath ? { projectPath } : {}
+    ),
   installStatus: (installPath: string) =>
     get<AutomationInstallStatus>('/automation/install-status', { installPath }),
-  apply: (payload: { projectPath?: string; pytestCmd?: string; playwrightCmd?: string }) =>
-    post<{ success: boolean; projectChanged?: boolean; reset?: unknown }>('/automation/apply', payload),
+  apply: (payload: {
+    projectPath?: string
+    pytestCmd?: string
+    playwrightCmd?: string
+  }) =>
+    post<{ success: boolean; projectChanged?: boolean; reset?: unknown }>(
+      '/automation/apply',
+      payload
+    ),
 }
 
 // ── Features ─────────────────────────────────────────────────────────────
 export const featuresApi = {
   get: () => get<FeatureFlags>('/features'),
   list: () => get<FeatureFlags>('/features'),
-  save: (flags: Partial<FeatureFlags>) => post<FeatureFlags>('/features', flags),
-  update: (flags: Partial<FeatureFlags>) => post<FeatureFlags>('/features', flags),
+  save: (flags: Partial<FeatureFlags>) =>
+    post<FeatureFlags>('/features', flags),
+  update: (flags: Partial<FeatureFlags>) =>
+    post<FeatureFlags>('/features', flags),
 }
 
 // ── Txt data ─────────────────────────────────────────────────────────────
@@ -298,49 +386,92 @@ export const jsonDataApi = {
   getFile: (folder: string, file: string) =>
     get<JsonDataFileResponse>('/jsondata/file', { folder, file }),
   saveFile: (folder: string, file: string, data: unknown) =>
-    post<{ success: boolean; path?: string }>('/jsondata/file', { data }, { folder, file }),
+    post<{ success: boolean; path?: string }>(
+      '/jsondata/file',
+      { data },
+      { folder, file }
+    ),
   update: (folder: string, file: string, data: unknown) =>
-    post<{ success: boolean; path?: string }>('/jsondata/file', { data }, { folder, file }),
+    post<{ success: boolean; path?: string }>(
+      '/jsondata/file',
+      { data },
+      { folder, file }
+    ),
   listSnapshots: (folder: string, file: string) =>
     get<Record<string, unknown>>('/jsondata/snapshots', { folder, file }),
   saveSnapshot: (folder: string, file: string, name: string, data: unknown) =>
-    post<{ success: boolean }>(`/jsondata/snapshots/${encodeURIComponent(name)}`, { data }, { folder, file }),
+    post<{ success: boolean }>(
+      `/jsondata/snapshots/${encodeURIComponent(name)}`,
+      { data },
+      { folder, file }
+    ),
   create: (folder: string, file: string, name: string, data: unknown) =>
-    post<{ success: boolean }>(`/jsondata/snapshots/${encodeURIComponent(name)}`, { data }, { folder, file }),
+    post<{ success: boolean }>(
+      `/jsondata/snapshots/${encodeURIComponent(name)}`,
+      { data },
+      { folder, file }
+    ),
   deleteSnapshot: (folder: string, file: string, name: string) =>
-    del<{ success: boolean }>(`/jsondata/snapshots/${encodeURIComponent(name)}`, { folder, file }),
+    del<{ success: boolean }>(
+      `/jsondata/snapshots/${encodeURIComponent(name)}`,
+      { folder, file }
+    ),
   delete: (folder: string, file: string, name: string) =>
-    del<{ success: boolean }>(`/jsondata/snapshots/${encodeURIComponent(name)}`, { folder, file }),
+    del<{ success: boolean }>(
+      `/jsondata/snapshots/${encodeURIComponent(name)}`,
+      { folder, file }
+    ),
 }
 
 // ── Profile admin (gestión de perfiles del dashboard) ────────────────────
 function normalizeProfile(profile: Profile): Profile {
-  return { ...profile, avatar: normalizeProfileAvatar(profile.avatar, profile.id) }
+  return {
+    ...profile,
+    avatar: normalizeProfileAvatar(profile.avatar, profile.id),
+  }
 }
 
-function normalizeProfileList(response: ProfileAdminListResponse): ProfileAdminListResponse {
-  return { ...response, profiles: (response.profiles ?? []).map(normalizeProfile) }
+function normalizeProfileList(
+  response: ProfileAdminListResponse
+): ProfileAdminListResponse {
+  return {
+    ...response,
+    profiles: (response.profiles ?? []).map(normalizeProfile),
+  }
 }
 
 export const profileAdminApi = {
-  list: () => get<ProfileAdminListResponse>('/profile-admin').then(normalizeProfileList),
-  get: () => get<ProfileAdminListResponse>('/profile-admin').then(normalizeProfileList),
+  list: () =>
+    get<ProfileAdminListResponse>('/profile-admin').then(normalizeProfileList),
+  get: () =>
+    get<ProfileAdminListResponse>('/profile-admin').then(normalizeProfileList),
   create: (
     name: string,
     options: {
       avatar: ProfileAvatar
       testDataSource?: 'defaults' | 'template' | 'active' | 'none'
     }
-  ) => post<Profile>('/profile-admin', { name, ...options }).then(normalizeProfile),
+  ) =>
+    post<Profile>('/profile-admin', { name, ...options }).then(
+      normalizeProfile
+    ),
   updateSettings: (payload: {
     templateProfileId?: string | null
     testDataDefaults?: { txtFolderPath?: string; jsonDataPath?: string }
     createProfileTestDataMode?: 'defaults' | 'template' | 'active' | 'none'
-  }) => patch<ProfileAdminListResponse>('/profile-admin/settings', payload).then(normalizeProfileList),
+  }) =>
+    patch<ProfileAdminListResponse>('/profile-admin/settings', payload).then(
+      normalizeProfileList
+    ),
   rename: (id: string, name: string) =>
-    patch<{ success: boolean }>(`/profile-admin/${encodeURIComponent(id)}/rename`, { name }),
+    patch<{ success: boolean }>(
+      `/profile-admin/${encodeURIComponent(id)}/rename`,
+      { name }
+    ),
   update: (id: string, patchData: { name?: string; avatar?: ProfileAvatar }) =>
-    patch<Profile>(`/profile-admin/${encodeURIComponent(id)}`, patchData).then(normalizeProfile),
+    patch<Profile>(`/profile-admin/${encodeURIComponent(id)}`, patchData).then(
+      normalizeProfile
+    ),
   duplicate: (id: string, name: string, avatar?: ProfileAvatar) =>
     post<Profile>(`/profile-admin/${encodeURIComponent(id)}/duplicate`, {
       name,
@@ -351,7 +482,9 @@ export const profileAdminApi = {
       `/profile-admin/${encodeURIComponent(id)}/activate`
     ),
   delete: (id: string) =>
-    del<{ success: boolean; activeProfileId?: string }>(`/profile-admin/${encodeURIComponent(id)}`),
+    del<{ success: boolean; activeProfileId?: string }>(
+      `/profile-admin/${encodeURIComponent(id)}`
+    ),
 }
 
 // ── System ───────────────────────────────────────────────────────────────
@@ -367,7 +500,10 @@ export const systemApi = {
       token ? { headers: { 'x-update-token': token } } : undefined
     ),
   updateLog: (limit?: number) =>
-    get<SystemUpdateLogResponse>('/system/update-log', limit ? { limit } : undefined),
+    get<SystemUpdateLogResponse>(
+      '/system/update-log',
+      limit ? { limit } : undefined
+    ),
   clearUpdateLog: (token?: string) =>
     api.delete<SystemUpdateLogClearResponse, SystemUpdateLogClearResponse>(
       '/system/update-log',
@@ -381,14 +517,20 @@ export const systemApi = {
 export const publicConfigApi = {
   get: async (): Promise<PublicConfig> => {
     const response = await fetch('/public-config.json', { cache: 'no-store' })
-    if (!response.ok) throw new Error(`public-config.json respondió ${response.status}`)
+    if (!response.ok)
+      throw new Error(`public-config.json respondió ${response.status}`)
     const data = (await response.json()) as Partial<PublicConfig>
-    if (typeof data?.apiBaseUrl !== 'string' || typeof data.configVersion !== 'number') {
+    if (
+      typeof data?.apiBaseUrl !== 'string' ||
+      typeof data.configVersion !== 'number'
+    ) {
       throw new Error('public-config.json no tiene el formato esperado')
     }
     return {
       apiBaseUrl: data.apiBaseUrl,
-      ...(typeof data.socketUrl === 'string' ? { socketUrl: data.socketUrl } : {}),
+      ...(typeof data.socketUrl === 'string'
+        ? { socketUrl: data.socketUrl }
+        : {}),
       configVersion: data.configVersion,
     }
   },
@@ -397,11 +539,25 @@ export const publicConfigApi = {
 // ── Configuración central del stack (Ajustes > Stack) ────────────────────
 export const stackConfigApi = {
   get: (token?: string) =>
-    get<StackConfigResponse>('/system/stack-config', undefined, withAdminToken(token)),
+    get<StackConfigResponse>(
+      '/system/stack-config',
+      undefined,
+      withAdminToken(token)
+    ),
   save: (token: string, payload: StackConfigSavePayload) =>
-    put<StackConfigResponse>('/system/stack-config', payload, undefined, withAdminToken(token)),
+    put<StackConfigResponse>(
+      '/system/stack-config',
+      payload,
+      undefined,
+      withAdminToken(token)
+    ),
   restore: (token: string) =>
-    post<StackConfigResponse>('/system/stack-config/restore', {}, undefined, withAdminToken(token)),
+    post<StackConfigResponse>(
+      '/system/stack-config/restore',
+      {},
+      undefined,
+      withAdminToken(token)
+    ),
 }
 
 export { ApiError }

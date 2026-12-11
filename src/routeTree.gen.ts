@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AgentFlowRouteImport } from './routes/agent-flow'
 import { Route as DataRouteImport } from './routes/data'
 import { Route as DockerRouteImport } from './routes/docker'
+import { Route as DocsRouteImport } from './routes/docs'
 import { Route as EnvRouteImport } from './routes/env'
 import { Route as ErrorsRouteImport } from './routes/errors'
 import { Route as HealthRouteImport } from './routes/health'
@@ -45,6 +46,11 @@ const DataRoute = DataRouteImport.update({
 const DockerRoute = DockerRouteImport.update({
   id: '/docker',
   path: '/docker',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DocsRoute = DocsRouteImport.update({
+  id: '/docs',
+  path: '/docs',
   getParentRoute: () => rootRouteImport,
 } as any)
 const EnvRoute = EnvRouteImport.update({
@@ -118,6 +124,7 @@ export interface FileRoutesByFullPath {
   '/agent-flow': typeof AgentFlowRoute
   '/data': typeof DataRoute
   '/docker': typeof DockerRoute
+  '/docs': typeof DocsRoute
   '/env': typeof EnvRoute
   '/errors': typeof ErrorsRoute
   '/health': typeof HealthRoute
@@ -137,6 +144,7 @@ export interface FileRoutesByTo {
   '/agent-flow': typeof AgentFlowRoute
   '/data': typeof DataRoute
   '/docker': typeof DockerRoute
+  '/docs': typeof DocsRoute
   '/env': typeof EnvRoute
   '/errors': typeof ErrorsRoute
   '/health': typeof HealthRoute
@@ -157,6 +165,7 @@ export interface FileRoutesById {
   '/agent-flow': typeof AgentFlowRoute
   '/data': typeof DataRoute
   '/docker': typeof DockerRoute
+  '/docs': typeof DocsRoute
   '/env': typeof EnvRoute
   '/errors': typeof ErrorsRoute
   '/health': typeof HealthRoute
@@ -178,6 +187,7 @@ export interface FileRouteTypes {
     | '/agent-flow'
     | '/data'
     | '/docker'
+    | '/docs'
     | '/env'
     | '/errors'
     | '/health'
@@ -197,6 +207,7 @@ export interface FileRouteTypes {
     | '/agent-flow'
     | '/data'
     | '/docker'
+    | '/docs'
     | '/env'
     | '/errors'
     | '/health'
@@ -216,6 +227,7 @@ export interface FileRouteTypes {
     | '/agent-flow'
     | '/data'
     | '/docker'
+    | '/docs'
     | '/env'
     | '/errors'
     | '/health'
@@ -236,6 +248,7 @@ export interface RootRouteChildren {
   AgentFlowRoute: typeof AgentFlowRoute
   DataRoute: typeof DataRoute
   DockerRoute: typeof DockerRoute
+  DocsRoute: typeof DocsRoute
   EnvRoute: typeof EnvRoute
   ErrorsRoute: typeof ErrorsRoute
   HealthRoute: typeof HealthRoute
@@ -279,6 +292,13 @@ declare module '@tanstack/react-router' {
       path: '/docker'
       fullPath: '/docker'
       preLoaderRoute: typeof DockerRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/docs': {
+      id: '/docs'
+      path: '/docs'
+      fullPath: '/docs'
+      preLoaderRoute: typeof DocsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/env': {
@@ -380,6 +400,7 @@ const rootRouteChildren: RootRouteChildren = {
   AgentFlowRoute: AgentFlowRoute,
   DataRoute: DataRoute,
   DockerRoute: DockerRoute,
+  DocsRoute: DocsRoute,
   EnvRoute: EnvRoute,
   ErrorsRoute: ErrorsRoute,
   HealthRoute: HealthRoute,
