@@ -31,6 +31,9 @@ import {
   type HealthLiveness,
   type JsonDataFileResponse,
   type JsonDataTreeResponse,
+  type NotificationReadResponse,
+  type NotificationsReadAllResponse,
+  type NotificationsResponse,
   type Profile,
   type ProfileAdminListResponse,
   type ReportAnalyticsExportPayload,
@@ -137,6 +140,17 @@ export const configApi = {
     get<DetectEnvResponse>('/config/detect-env', { projectPath }),
   browse: (type: 'folder' | 'file' = 'folder', startPath?: string) =>
     get<BrowseResponse>('/config/browse', { type, startPath }),
+}
+
+// ── Notificaciones ───────────────────────────────────────────────────────
+export const notificationsApi = {
+  list: () => get<NotificationsResponse>('/notifications'),
+  markRead: (id: string) =>
+    patch<NotificationReadResponse>(
+      `/notifications/${encodeURIComponent(id)}/read`
+    ),
+  markAllRead: () =>
+    post<NotificationsReadAllResponse>('/notifications/read-all'),
 }
 
 // ── Tests ────────────────────────────────────────────────────────────────

@@ -67,6 +67,7 @@ const EVENT_STREAM = [
   { label: 'progress', tone: 'progress', text: 'Progreso: 7/24 (29%)' },
   { label: 'test:completed', tone: 'ok', text: '✓ login.spec.ts › inicia sesión válida · passed (1.8s)' },
   { label: 'test:completed', tone: 'fail', text: '✘ orders.spec.ts › crea pedido · failed (3.2s)' },
+  { label: 'execution:warning', tone: 'warn', text: '⚠ El proyecto "chromium" no existe… Proyectos disponibles: "inbond", "air-freight"' },
   { label: 'execution:completed', tone: 'done', text: 'Resumen: 21 passed · 2 failed · 1 skipped · reporte generado' },
 ]
 
@@ -255,6 +256,7 @@ export function RealtimeExecutionOnboarding() {
                         ev.tone === 'ok' && 'bg-emerald-500/20 text-emerald-300',
                         ev.tone === 'fail' && 'bg-red-500/20 text-red-300',
                         ev.tone === 'done' && 'bg-amber-500/20 text-amber-300',
+                        ev.tone === 'warn' && 'bg-amber-500/20 text-amber-300',
                         ev.tone === 'progress' && 'bg-sky-500/20 text-sky-300',
                         ev.tone === 'test' && 'bg-violet-500/20 text-violet-300',
                         ev.tone === 'output' && 'bg-slate-500/30 text-slate-200',

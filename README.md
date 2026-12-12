@@ -15,6 +15,9 @@ Frontend del dashboard QA **RunLab Agrimpex** para gestionar perfiles, configura
 - [Ejecución con Docker](#ejecución-con-docker)
 - [Ajustes > Stack en producción](#ajustes--stack-en-producción)
 - [Ventaja de la imagen Playwright](#ventaja-de-la-imagen-playwright)
+- [Por qué el stack pide `chromium-1255`](#por-qué-el-stack-pide-chromium-1255)
+- [Anatomía de una corrida: spawn, verificación y resultado](#anatomía-de-una-corrida-spawn-verificación-y-resultado)
+- [Caso real: corrida LOG-CUS-001 con el kit `playwright-kit-profesional`](#caso-real-corrida-log-cus-001-con-el-kit-playwright-kit-profesional)
 - [Vistas principales](#vistas-principales)
 - [Perfiles y avatares](#perfiles-y-avatares)
 - [Configuración del proyecto y `playwrightCmd`](#configuración-del-proyecto-y-playwrightcmd)
@@ -786,11 +789,11 @@ Si vienes de los nombres antiguos `qadash-*`, consulta la [migración en la guí
 
 ## Ventaja de la imagen Playwright
 
-Esta UI **no usa directamente** `mcr.microsoft.com/playwright:v1.62.1-noble`: la usa la API cuando ejecuta Playwright **dentro de su contenedor**. El dashboard (REST, Socket.io, catálogo, consola en vivo y reportes) funciona igual con la base por defecto `node:22-alpine`.
+Esta UI **no usa directamente** `mcr.microsoft.com/playwright:v1.65.2-noble`: la usa la API cuando ejecuta Playwright **dentro de su contenedor**. El dashboard (REST, Socket.io, catálogo, consola en vivo y reportes) funciona igual con la base por defecto `node:22-alpine`.
 
 ¿Por qué merece la pena cuando corres tests en Docker?
 
-1. **Catálogo y corridas fiables:** el tag `v1.62.1` coincide con `@playwright/test@1.62.1` del kit. Si las versiones divergen, Playwright no encuentra los binarios y la UI muestra fallos de colección/ejecución (`Executable doesn't exist at ...`).
+1. **Catálogo y corridas fiables:** el tag debe coincidir con la versión **efectiva** del kit — la que devuelve `npx playwright --version` (hoy **1.65.2**, que exige la revisión de navegador **`chromium-1255`**). Si las versiones divergen, Playwright no encuentra los binarios y la UI muestra fallos de colección/ejecución (`Executable doesn't exist at ...`). Ver [Por qué el stack pide `chromium-1255`](#por-qué-el-stack-pide-chromium-1255).
 2. **Navegadores y librerías del sistema ya instalados:** Chromium, Firefox y WebKit sobre Ubuntu `noble` (glibc). Con `node:22-alpine` (musl) Firefox/WebKit no están soportados y habría que instalar muchas dependencias del sistema.
 3. **Menos fragilidad detrás de proxy:** evita repetir `npx playwright install --with-deps` en cada build de la API. La imagen trae además Node y `git`.
 4. **Evidencias consistentes:** screenshots, videos y trazas se generan con la misma versión de navegador en local y en CI; la UI puede mostrar la miniatura por reporte y los adjuntos sin sorpresas de entorno.
@@ -801,11 +804,422 @@ Esta UI **no usa directamente** `mcr.microsoft.com/playwright:v1.62.1-noble`: la
 Para activarla desde este repo:
 
 ```bash
-echo 'API_BASE_IMAGE=mcr.microsoft.com/playwright:v1.62.1-noble' >> .env
+# El tag debe coincidir con: cd playwright-kit-profesional && npx playwright --version
+echo 'API_BASE_IMAGE=mcr.microsoft.com/playwright:v1.65.2-noble' >> .env
 docker compose up -d --build runlabqa-api
 ```
 
 El kit de tests ya está montado en su ruta original, así que los perfiles conservan su `projectPath` sin cambios. El detalle completo está en [Ventaja de la imagen Playwright (API)](../runlab-agrimpex-api/README.md#ventaja-de-la-imagen-playwright).
+
+---
+
+## Por qué el stack pide `chromium-1255`
+
+Cuando la variante docker ejecuta una corrida, el reporte puede terminar con:
+
+```text
+Error: browserType.launch: Executable doesn't exist at
+/home/node/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome
+   at ../auth/global-setup.ts:43
+```
+
+Ese número **no es arbitrario**: `1255` es la **revisión de navegador** que la versión de Playwright que ejecuta el kit tiene fijada en su `browsers.json`. Esta sección explica de dónde sale, por qué cada variante lo resuelve de forma distinta y qué hacer cuando cambia.
+
+### La cadena de versiones, de arriba abajo
+
+```mermaid
+flowchart TD
+  PKG["📦 package.json del kit<br/>devDependencies: @playwright/test = ^1.62.1<br/>(el ^ admite actualizaciones 1.6x)"]
+  INST["🔗 node_modules/@playwright/test → .pnpm/@playwright+test@1.65.2<br/>instalado el 7-dic — es lo que ejecuta npx playwright"]
+  CORE["playwright-core@1.65.2 (dependencia exacta)"]
+  BJ["📄 browsers.json<br/>chromium → revision: 1255"]
+  LAUNCH["🎬 auth/global-setup.ts:43<br/>chromium.launch({ channel: 'chromium' })"]
+  ROOT["🧭 raíz del registry<br/>PLAYWRIGHT_BROWSERS_PATH (no definido) → $HOME/.cache/ms-playwright"]
+  EXE["chromium-1255/chrome-linux64/chrome"]
+  OK["✅ existe → valida dependencias (ldd) y lanza"]
+  ERR["❌ no existe → error fatal:<br/>Executable doesn't exist at ..."]
+  OLD["👻 playwright@1.62.1 + playwright-core@1.62.1 huérfanos<br/>revisión 1234 — sobran de la instalación anterior"]
+
+  PKG --> INST --> CORE --> BJ --> LAUNCH --> ROOT --> EXE
+  EXE --> OK
+  EXE --> ERR
+  OLD -.->|"instalación anterior, antes del upgrade del 7-dic"| INST
+```
+
+| Pieza | Dónde vive | Versión / valor | ¿La ejecuta `npx playwright`? |
+|---|---|---|---|
+| Declaración del kit | `playwright-kit-profesional/package.json` | `@playwright/test: ^1.62.1` (el `^` permite subir a 1.65.x) | Es solo una declaración |
+| `@playwright/test` instalado | `node_modules/@playwright/test` → `.pnpm/@playwright+test@1.65.2` | **1.65.2** | ✅ Sí — `npx playwright --version` → `Version 1.65.2` |
+| `playwright-core` del runtime | `.pnpm/playwright-core@1.65.2` | revisión chromium **1255** | ✅ La que manda |
+| `playwright` / `playwright-core` huérfanos | `node_modules/playwright*` (1.62.1) | revisión chromium 1234 | ❌ No — restos de la versión anterior |
+
+> **Mieles:** el `^1.62.1` del `package.json` convive con un instalado 1.65.2 porque el lockfile resolvió hacia arriba en la actualización del 7 de diciembre. Eso significa que **la revisión de navegador que pide el kit puede cambiar sin que nadie toque el `package.json` a mano**: tras un `npm install`/`pnpm install`, vuelve a mirar `npx playwright --version` antes de dar por buena cualquier imagen o caché.
+
+Comprobación en un minuto:
+
+```bash
+cd playwright-kit-profesional
+
+# 1) ¿Qué versión corre realmente?
+npx --no-install playwright --version
+# → Version 1.65.2
+
+# 2) ¿Qué revisión de navegador exige esa versión?
+find node_modules -name browsers.json -path '*playwright-core*' \
+  -exec grep -H -A1 '"name": "chromium"' {} \; | grep -E 'browsers.json|revision'
+# → .../.pnpm/playwright-core@1.65.2/.../browsers.json: "revision": "1255"
+# → .../playwright-core/browsers.json: "revision": "1234"   (huérfano, inactivo)
+
+# 3) ¿Qué hay instalado?
+ls -la ~/.cache/ms-playwright            # host (convencional)
+docker exec runlabqa-api sh -c 'ls -la ~/.cache/ms-playwright'   # contenedor
+```
+
+### Cómo decide Playwright qué binario lanzar (y por qué no se puede «redirigir» a otro)
+
+```mermaid
+flowchart LR
+  RUN["npx playwright test"] --> Q{"¿opción executablePath<br/>en la config?"}
+  Q -->|"no: el kit usa channel: 'chromium'"| REG["registry del runtime:<br/>busca SU revisión (1255)"]
+  Q -->|"sí"| CUSTOM["usa esa ruta literal<br/>(omite la validación ldd)"]
+  REG --> EX{"¿existe<br/>chromium-1255/chrome-linux64/chrome?"}
+  EX -->|"sí"| LDD["valida dependencias con ldd<br/>(marcador DEPENDENCIES_VALIDATED)"]
+  EX -->|"no"| DIE["executablePathOrDie:<br/>Executable doesn't exist"]
+  LDD --> SPAWN["spawn del Chromium<br/>→ login en global-setup"]
+```
+
+Las reglas del juego, verificadas contra el código de Playwright:
+
+- La **raíz** del registry es `PLAYWRIGHT_BROWSERS_PATH` si está definida; si no, `$HOME/.cache/ms-playwright`. Esa variable solo cambia la raíz: **la subcarpeta `chromium-1255/chrome-linux64/chrome` la impone la revisión del `browsers.json` del runtime**, no la variable.
+- **No existe variable de entorno** que apunte a otro ejecutable de navegador. `executablePath` es una opción de config/launch, y el kit lanza `chromium.launch({ channel: 'chromium' })` en `auth/global-setup.ts` **sin** `executablePath`.
+- Si la ruta existe, Playwright valida las dependencias del sistema con `ldd` antes de arrancar (por eso la caché del host contiene el marcador `DEPENDENCIES_VALIDATED`); si falta alguna librería, el error es `Host system is missing dependencies to run browsers`.
+- **El navegador se pide en el `global-setup`, antes de que corra un solo test.** El login del kit necesita un `browser` abierto; sin chromium no hay login, sin login no hay sesión y la corrida termina con `exit 1` y un reporte sin tests. Por eso este fallo siempre aparece «demasiado pronto» y con el mismo stack trace.
+
+### Variante convencional: los dos aplicativos publicados fuera de Docker
+
+En la variante convencional, `runlab-agrimpex-ui` (Vite dev en `:5173` o `dist` servido por la API en `:3001`/`:3002`) y `runlab-agrimpex-api` (Express en `:3001`) corren nativos en el host, y **la suite se ejecuta fuera de cualquier contenedor**:
+
+- Perfil **sin** `workstationId` → la API hace `spawn` de `npx playwright` en el propio host.
+- Perfil **con** `workstationId` → el agente de la workstation lo ejecuta allí.
+
+En todos los casos el registry es el **del usuario que lanza Playwright** (`~/.cache/ms-playwright`), satisfecho con `npx playwright install` (o `npx playwright install --with-deps`), que descarga **exactamente** la revisión que pide el runtime — hoy `1255`.
+
+En este equipo hay una trampa instructiva: la caché real no contiene un `chromium-1255` descargado, sino una **cadena de symlinks** creada al actualizar el kit:
+
+```mermaid
+flowchart LR
+  A["chromium-1255<br/>lo que pide playwright 1.65.2<br/>(symlink, 7-dic)"] --> B["chromium-1248<br/>(symlink, 4-nov)"] --> C["chromium-1234<br/>binario real: Chrome for Testing 151.0.7922.34<br/>instalado con la era 1.62.1 (ago)"]
+```
+
+Playwright solo comprueba la **existencia de la ruta**, no la revisión del binario que hay detrás: por eso las corridas nativas siguen funcionando con el Chromium viejo. Es un atajo válido mientras la diferencia de versión no rompa el protocolo CDP, pero la instalación «de verdad» sigue siendo `npx playwright install chromium`. Además, el host es Ubuntu (**glibc**): el binario oficial corre y el `ldd` pasa sin sobresaltos.
+
+### Variante dockerizada: por qué falla justo ahí
+
+En el stack compose, el perfil `perfil-1` no tiene `workstationId` (transporte `local`), así que **la API ejecuta Playwright dentro de su propio contenedor** `runlabqa-api`:
+
+- Base por defecto `node:22-alpine`: `HOME=/home/node` y `PLAYWRIGHT_BROWSERS_PATH` sin definir → el registry es `/home/node/.cache/ms-playwright`, que **está vacío**: es el HOME del contenedor, no el del host, y nadie lo monta.
+- Por eso el fallo es exactamente `Executable doesn't exist at /home/node/.cache/ms-playwright/chromium-1255/...` en `global-setup.ts:43`, con `exit 1` y sin reporte con tests — el diagnóstico llega al `errorMsg` del reporte y como aviso `execution:warning` en la UI (clasificación de `classifyRunFailure`).
+- **Capa 2:** aunque se copiara el chromium del host dentro del contenedor, no serviría: la base es **musl** (Alpine) y los binarios oficiales de Playwright están construidos para **glibc**; además, la ruta del registry pasa la validación `ldd`. La salida limpia no es «copiar el navegador», sino usar una base compatible.
+
+```mermaid
+flowchart TB
+  subgraph NAT["🎲 Variante convencional — UI y API publicadas en el host"]
+    direction TB
+    N1["Quién ejecuta la suite: el host, o una workstation vía agente"]
+    N2["Registry: ~/.cache/ms-playwright del usuario que lanza Playwright"]
+    N3["Satisfacción de 1255: npx playwright install — o la cadena de symlinks de este equipo"]
+    N4["SO: Ubuntu glibc → el binario oficial corre y el ldd pasa"]
+    N1 --> N2 --> N3 --> N4
+  end
+  subgraph DOC["🐳 Variante dockerizada — stack compose"]
+    direction TB
+    D1["Quién ejecuta la suite: el contenedor runlabqa-api (perfil sin workstationId)"]
+    D2["Registry: /home/node/.cache/ms-playwright → vacío"]
+    D3["Satisfacción de 1255: API_BASE_IMAGE con navegadores de la MISMA versión"]
+    D4["SO: node:22-alpine musl → el chromium oficial de Playwright no ejecuta"]
+    D1 --> D2 --> D3 --> D4
+  end
+  FAIL["❌ Executable doesn't exist at<br/>/home/node/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome<br/>en global-setup.ts:43, antes de correr cualquier test"]
+  D2 --> FAIL
+```
+
+**Vías para satisfacer `chromium-1255` en la variante docker:**
+
+| # | Vía | Cómo | Requisito / límite |
+|---|---|---|---|
+| 1 | **Imagen con navegadores (recomendada)** | `API_BASE_IMAGE=mcr.microsoft.com/playwright:v1.65.2-noble` en el `.env` del stack + `docker compose up -d --build runlabqa-api` | El **tag debe coincidir con el runtime efectivo** del kit (`npx playwright --version`): `v1.65.2-noble` trae `chromium-1255`. Con `v1.62.1-noble` (los comentarios antiguos del Dockerfile) vendría `chromium-1234` y el error sería **idéntico**. Trae glibc + librerías del sistema. |
+| 2 | Instalar la revisión dentro del contenedor | `npx playwright install chromium` con `HOME=/home/node` | Solo sirve con base **glibc**; en `node:22-alpine` el chromium oficial no ejecuta (musl). |
+| 3 | Montar la caché del host | montar un volumen en `PLAYWRIGHT_BROWSERS_PATH` hacia `/home/node/.cache/ms-playwright` | Mismo límite musl/glibc + validación `ldd`; los symlinks del host no sustituyen una instalación de la revisión exacta. |
+
+> Este requisito es **ortogonal** a `RUNLABQA_DOCKER_HOST` (ver [runner del API — variante docker](../runlab-agrimpex-api/README.md#4-ejecución-de-tests-runner)): ese resuelve *dónde están los AUT* — reescritura de `API_URL`, ampliación de `no_proxy` y `--host-resolver-rules=MAP localhost <IP del host>` —; `chromium-1255` resuelve *con qué navegador corre el kit*. Los dos hacen falta en la variante docker y ninguno interfiere con el otro. La corrida deja constancia de ambos en su log:
+
+```text
+[playwrightRunner] Variante docker: RUNLABQA_DOCKER_HOST=host.docker.internal | --host-resolver-rules=MAP localhost 172.17.0.1 | no_proxy+=host.docker.internal
+```
+
+### Recorrido completo de la corrida docker que falla hoy
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant UI as UI (3002, /tests)
+  participant API as API (3001, contenedor)
+  participant PW as npx playwright (kit montado)
+  participant GS as global-setup.ts
+  participant REG as registry /home/node/.cache/ms-playwright
+
+  UI->>API: POST /api/tests/run (proyecto logistic, LOG-CUS-001)
+  API->>API: RUNLABQA_DOCKER_HOST → API_URL + no_proxy + wrapper con MAP localhost 172.17.0.1
+  API->>PW: spawn: npx playwright test --project=logistic ... --reporter=line,json
+  PW->>GS: globalSetup() — login del kit
+  GS->>REG: chromium.launch({ channel: 'chromium' })
+  REG-->>GS: ❌ chromium-1255/chrome-linux64/chrome no existe
+  GS-->>PW: throw → exit 1 (sin reporte con tests)
+  PW-->>API: exitCode 1 + stderr
+  API->>API: classifyRunFailure → causa + últimas líneas en errorMsg
+  API-->>UI: execution:warning + reporte con el diagnóstico
+```
+
+### Troubleshooting rápido
+
+| Síntoma | Causa probable | Acción |
+|---|---|---|
+| `Executable doesn't exist at .../chromium-1255/...` dentro del contenedor | Registry del contenedor vacío (`HOME=/home/node`) | Vía 1 de la tabla anterior (`API_BASE_IMAGE` con el tag que coincida) |
+| El mismo error **tras actualizar el kit** | El runtime pide una revisión nueva (p. ej. otra que no sea 1255) | Recalcula: `npx playwright --version` y ajusta `API_BASE_IMAGE` al tag equivalente |
+| Funciona en host y falla en Docker | HOME/registry distinto + base musl | Imagen Playwright (glibc) o instalar navegadores sobre base glibc |
+| `Host system is missing dependencies to run browsers` | El `ldd` falla en la ruta del registry | Imagen con dependencias incluidas o `npx playwright install --with-deps` en base compatible |
+| Corrida nativa «demasiado» rápida con error de Chromium viejo | Atajo por symlinks del host (1255 → 1234) | `npx playwright install chromium` para tener la revisión exacta |
+| Quieres ver qué revisión pide tu kit | — | Los tres comandos de [La cadena de versiones](#la-cadena-de-versiones-de-arriba-abajo) |
+
+---
+
+## Anatomía de una corrida: spawn, verificación y resultado
+
+Esta sección documenta el flujo real de ejecución — **igual en las dos variantes** — corrigiendo cuatro ideas habituales sobre cómo funciona la API.
+
+### Ajuste a cuatro ideas habituales
+
+1. **✗ «La API verifica la existencia del paquete `ms-playwright`»** — dos correcciones juntas:
+   - `ms-playwright` **no es un paquete npm**: es el **directorio de caché** de navegadores (`~/.cache/ms-playwright`). Los paquetes npm son `playwright`, `playwright-core` y `@playwright/test`.
+   - **La API no verifica nada antes del `spawn`.** No hay ni una referencia a `ms-playwright`, `browsers.json` o `chromium` en `services/playwrightRunner.js`. Quien verifica es **Playwright, ya dentro del proceso hijo**, al hacer `chromium.launch` en el `global-setup`: resuelve la ruta en su registry y, si falta, lanza `executablePathOrDie`. La API se entera **a posteriori** (exit code + stderr) y `classifyRunFailure` traduce eso en el mensaje de diagnóstico. O sea: no hay «chequeo previo», hay **detección posterior**.
+2. **~ «La versión de chromium requerida por el `package.json`»** — casi: la revisión la fija el `browsers.json` del `playwright-core` **instalado** (1.65.2 → `chromium-1255`), que deriva de la declaración del `package.json` (`^1.62.1` → el lockfile resolvió 1.65.2). Y quien la determina es Playwright al lanzar, no la API.
+3. **✓ «Se hace `spawn` y se ejecuta `npx playwright test`»** — correcto, y `spawn` significa literalmente **crear un proceso hijo del sistema operativo** (`child_process.spawn`, `playwrightRunner.js:1100`). La API **no** corre Playwright dentro de su propio proceso: lo delega a un hijo para poder capturar su `stdout`/`stderr`/exit code y poder abortarlo. El perfil aporta el **contexto** (`projectPath`, `playwrightCmd`, variables de entorno, evidencia), pero el `--project=logistic` viene en el **payload** que manda la UI desde la vista Tests (`req.body.project`, validado antes de armar el comando).
+4. **~ «El resultado se atribuye a la UI mediante socket.io»** — a medias: es **doble vía** (archivo + eventos en vivo), y el destino de los eventos es la **sala del perfil activo**, no la UI en general.
+
+### Quién verifica qué, y cuándo (puntos 1 y 2)
+
+```mermaid
+flowchart TD
+  UI2["UI (vista Tests)<br/>POST /api/tests/run<br/>{testIds, project, envFile, params…}"]
+  API2["API · routes/tests.js<br/>valida el payload, resuelve el perfil:<br/>projectPath · playwrightCmd · env · evidencia"]
+  NOCHK["⚠ NO hay verificación de navegadores aquí<br/>0 referencias a ms-playwright / browsers.json / chromium<br/>en playwrightRunner.js"]
+  SPAWN2["child_process.spawn (playwrightRunner.js:1100)<br/>proceso hijo: npx playwright test &lt;targets&gt; --project=logistic …"]
+  HIZQ["Convencional: en el host<br/>Agente: en la workstation<br/>Docker: en el contenedor runlabqa-api"]
+  PW2["@playwright/test@1.65.2<br/>carga la config del kit (.env.test/.env, wrapper docker si aplica)"]
+  GS2["global-setup.ts:43 — login del kit<br/>chromium.launch({ channel: 'chromium' })"]
+  BJ["playwright-core@1.65.2 → browsers.json<br/>chromium → revision: 1255<br/>🔍 ¿existe ~/.cache/ms-playwright/chromium-1255/…?"]
+  LDD2["✅ ldd (DEPENDENCIES_VALIDATED) → login → tests → reporter json"]
+  DIE2["❌ executablePathOrDie → throw → exit 1<br/>⚠ detección POSTERIOR, no previa"]
+  APIERR["API recibe exitCode + stderr<br/>classifyRunFailure → causa + últimas líneas"]
+  REPO2["profiles/&lt;id&gt;/reports/report_&lt;ts&gt;.json<br/>(error o resultados)"]
+
+  UI2 --> API2
+  API2 -.-> NOCHK
+  API2 --> SPAWN2
+  SPAWN2 --> HIZQ
+  HIZQ --> PW2 --> GS2 --> BJ
+  BJ --> LDD2
+  BJ --> DIE2
+  LDD2 --> REPO2
+  DIE2 --> APIERR --> REPO2
+```
+
+### El flujo completo de una corrida (punto 3 y 4)
+
+```mermaid
+flowchart TD
+  RUN["POST /api/tests/run {testIds, project, envFile, params…}"]
+  PROFILE["Resuelve el perfil:<br/>projectPath · playwrightCmd · env · evidencia"]
+  NOWEB["⚠ NO verifica navegadores antes de lanzar"]
+  SPAWN3["spawn npx playwright test &lt;targets&gt; --project=logistic …<br/>convencional: host · agente: workstation · docker: contenedor"]
+  CONFIG["@playwright/test@1.65.2 → config (.env.test/.env, wrapper docker)"]
+  GS3["global-setup → chromium.launch → registry chromium-1255"]
+  OK3["✅ login + tests"]
+  KO3["❌ exit 1 (sin tests)"]
+  PARSER["reporter json → el runner parsea el resultado"]
+  DISK["PERSISTENCIA: profiles/&lt;id&gt;/reports/report_&lt;ts&gt;.json<br/>(playwrightRunner.js:1259)"]
+  ROOM["EN VIVO: io.to('profile:&lt;id&gt;').emit(<br/>execution:* · test:* · progress · test:output)<br/>(playwrightRunner.js:65)"]
+  REST["UI lo lee por REST<br/>/api/reports → historial y detalle"]
+  SIO["UI cliente socket.io:<br/>consola y resultados en vivo"]
+  WARN["execution:warning si la corrida falló<br/>(classifyRunFailure)"]
+
+  RUN --> PROFILE --> SPAWN3
+  PROFILE -.-> NOWEB
+  SPAWN3 --> CONFIG --> GS3
+  GS3 --> OK3
+  GS3 --> KO3
+  OK3 --> PARSER
+  KO3 --> PARSER
+  PARSER --> DISK
+  PARSER --> ROOM
+  PARSER --> WARN
+  DISK --> REST
+  ROOM --> SIO
+```
+
+- **Persistencia** = archivo JSON en disco → la UI lo consulta por **REST** cuando quieres historial/detalle.
+- **Tiempo real** = `io.to('profile:<id>').emit(...)` (línea 65) → la UI se suscribe a esa sala y pinta la consola. **El resultado no viaja guardado en el socket**: el socket solo retransmite eventos; el reporte vive en disco.
+
+### Variante agente: mismos pasos, dos saltos extra
+
+Cuando el perfil tiene `workstationId`, el `spawn` no lo hace la API sino el **agente** en la workstation; para la UI no cambia nada:
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant UI as UI (socket + REST)
+  participant API as API :3001
+  participant AG as Agente (workstation)
+  participant PW as npx playwright (workstation)
+
+  UI->>API: POST /api/tests/run {testIds, project…}
+  API->>AG: agent:command runTests {project, targets, env…}
+  AG->>PW: spawn npx playwright test --project=…
+  PW-->>AG: stdout/stderr en vivo (reporter line)
+  AG-->>API: agent:event {type: 'test:output' | 'progress' | 'execution:end'…}
+  API->>API: reemite a la sala profile:&lt;id&gt;
+  API-->>UI: execution:* · test:* · progress · test:output
+  Note over AG, PW: Al terminar: AG guarda/envía el JSON del reporte
+  API-->>UI: execution:warning (si falló) + resultados
+```
+
+Así que sí: **los tiros van por ahí** — solo que la «verificación de chromium» no la hace la API (la hace Playwright dentro del hijo, tarde), y el «resultado» se divide entre archivo persistido (REST) y eventos en vivo (socket.io a la sala del perfil).
+
+---
+
+## Caso real: corrida LOG-CUS-001 con el kit `playwright-kit-profesional`
+
+Todo lo descrito hasta aquí aplicado a una corrida **real**, ejecutada el `2026-12-12T00:39:21.183Z` desde la vista Tests contra la variante dockerizada, con los ficheros y líneas de código tal como están hoy en el repo.
+
+### Los datos reales de la corrida
+
+| Dato | Valor real |
+|---|---|
+| Perfil activo | `perfil-1` — «Perfil 1 - potlitel» (`profiles/index.json`) |
+| `projectPath` | `/home/potlitel/Trabajo/EICMA/Agrimpex/playwright-kit-profesional` |
+| `playwrightCmd` | `npx playwright` |
+| `workstationId` | `""` (vacío) → **transporte local**: el `spawn` lo hace la API |
+| Evidencia del perfil | `screenshot: always` · `video: on-first-retry` · `trace: on` · `fullPage: true` |
+| Payload enviado por la UI | `project: "logistic"` + `testIds: ["tests/logistic/customs-priorities/customs-priorities-report.spec.ts::Reportes / Aduana — Listar Prioridades Aduana (HU-182) › [LOG-CUS-001] TC1: …"]` |
+| Test | `customs-priorities-report.spec.ts:46` → `test("[LOG-CUS-001] TC1: carga el listado unificado con 13 columnas, fechas y Estadía resaltada", …)` |
+| Comando montado por `buildArgs` (`playwrightRunner.js:1304-1331`) | `npx playwright test <target> --project=logistic --reporter=line,json` |
+| Variante | **docker** — se ve porque el login usa `http://host.docker.internal:8990` (reescritura `RUNLABQA_DOCKER_HOST`) |
+| Resultado | `exit 1` antes de ningún test → `report_1797035945994.json`, `summary: {total: 1, errors: 1, duration: 15.185}` |
+| Reporte | `profiles/perfil-1/reports/report_1797035945994.json` (+ carpeta hermana `report_1797035945994/assets`) |
+
+### El flujo completo, anotado con datos reales (las dos variantes)
+
+```text
+UI (Tests) ──POST /api/tests/run────────────────────────────────────► API :3001
+             { testIds: ["tests/logistic/customs-priorities/
+                         customs-priorities-report.spec.ts::…
+                         [LOG-CUS-001] TC1: carga el listado unificado…"],
+               project: "logistic", envFile, params… }
+                 │ resuelve el perfil profiles/perfil-1/config.json:
+                 │   projectPath   = …/Agrimpex/playwright-kit-profesional
+                 │   playwrightCmd = "npx playwright" · workstationId = "" → local
+                 │   evidencia     = screenshot always · video on-first-retry · trace on
+                 │ ⚠ AQUÍ NO hay verificación de navegadores
+                 ▼
+       spawn("npx playwright test <targets> --project=logistic --reporter=line,json")
+       ← proceso hijo (playwrightRunner.js:1100)
+       [convencional: en el host · agente: en la workstation · docker: en el contenedor]
+                 ▼
+       cwd = projectPath del perfil → @playwright/test@1.65.2
+       → carga config (.env.test: 3 vars · .env: 6 vars, incluye RUNLABQA_DOCKER_HOST
+         · wrapper docker si aplica)
+                 ▼
+       global-setup.ts:43 → chromium.launch({ channel: "chromium" })
+       → registry …/ms-playwright/chromium-1255/…
+                 ├─ ✅ existe → ldd → login (admin@eicmasoft.cu) → tests…
+                 └─ ❌ no existe → throw → exit 1   ◄── LO QUE PASÓ EN ESTA CORRIDA
+                 ▼
+       reporter json → el runner parsea el resultado
+                 │
+      ┌──────────┴──────────────┐
+      ▼                         ▼
+ PERSISTENCIA:              EN VIVO:
+ profiles/perfil-1/         io.to('profile:perfil-1').emit(
+ reports/report_1797035945994.json   execution:* · test:* · progress · test:output)
+ (playwrightRunner.js:1259)           (playwrightRunner.js:65)
+      │                               │
+      ▼                               ▼
+ UI lo lee por REST          UI (cliente socket.io): consola y
+ GET /api/reports/:id        resultados en vivo de la corrida
+ (historial y detalle)
+```
+
+La misma cronología, con los pasos reales y sus números de línea:
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant UI as UI :3002 (vista Tests)
+  participant API as API :3001 (contenedor runlabqa-api)
+  participant PW as npx playwright (kit montado)
+  participant GS as auth/global-setup.ts
+  participant REG as /home/node/.cache/ms-playwright
+
+  UI->>API: POST /api/tests/run {testIds: [LOG-CUS-001], project: "logistic"}
+  API->>API: perfil-1 → projectPath + npx playwright + evidencia (sin chequear navegadores)
+  API-->>UI: execution:started (playwrightRunner.js:1033)
+  API->>PW: spawn (línea 1100): npx playwright test target --project=logistic --reporter=line,json
+  PW->>PW: inyecta .env.test (3 vars) y .env (6 vars)
+  PW->>GS: globalSetup() — login admin@eicmasoft.cu contra host.docker.internal:8990
+  GS->>REG: chromium.launch({ channel: "chromium" })
+  REG-->>GS: ❌ chromium-1255/chrome-linux64/chrome no existe
+  GS-->>PW: throw en global-setup.ts:43 → exit 1 (0 tests ejecutados)
+  PW-->>API: exitCode 1 + stderr
+  API->>API: classifyRunFailure → errorMsg (código 1, sin tests, causa + últimas líneas)
+  API->>API: writeFileSync report_1797035945994.json (línea 1259)
+  API-->>UI: execution:warning (línea 1186)
+  API-->>UI: execution:completed {reportId, summary: 1 error, 15.185s} (línea 1268)
+```
+
+### Qué quedó, de verdad, en disco y en el socket
+
+**En disco** — `profiles/perfil-1/reports/report_1797035945994.json` (extracto real):
+
+```json
+{
+  "id": "report_1797035945994",
+  "timestamp": "2026-12-12T00:39:21.183Z",
+  "project": "logistic",
+  "summary": { "total": 1, "passed": 0, "failed": 0, "errors": 1, "skipped": 0, "duration": 15.185 },
+  "tests": [ { "status": "error", "errorMsg": "Playwright terminó con error (código 1) y el reporte no contiene tests (proyecto \"logistic\", filtro \"…[LOG-CUS-001]…\"). Causa: Error: browserType.launch: Executable doesn't exist at /home/node/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome … at globalSetup (…/auth/global-setup.ts:43:34)" } ],
+  "evidenceEnv": { "RUNLAB_SCREENSHOT_FORMAT": "png", "RUNLAB_SCREENSHOT_QUALITY": "90", "RUNLAB_SCREENSHOT_SCALE": "css", "RUNLAB_SCREENSHOT_TIMEOUT": "30000" }
+}
+```
+
+Ese `errorMsg` es literalmente la salida de `classifyRunFailure`: código de salida + causa raíz (`Executable doesn't exist…`) + últimas líneas del stderr, con el stack trace de `global-setup.ts:43`. Es el «diagnóstico posterior» del punto 1 hecho texto.
+
+**En el socket** — la UI se suscribe a la sala `profile:perfil-1` (el `emit` de la línea 65 la enruta) y recibió, en este orden, los eventos reales que el runner emite:
+
+| Evento | Línea | Qué llevaba en esta corrida |
+|---|---|---|
+| `execution:started` | 1033 | arranque de la corrida |
+| `test:output` | 1062 / 1136 | cada línea de la consola (incluida la marca `Variante docker: RUNLABQA_DOCKER_HOST=…`) |
+| `progress` | 1124 | progreso de la corrida |
+| `execution:warning` | 1186 | primera línea del diagnóstico de `classifyRunFailure` |
+| `execution:completed` | 1268 | `{ reportId: "report_1797035945994", summary: {…} }` |
+
+**Por REST** — la UI después consulta `GET /api/reports/:id` (`routes/reports.js:409`) para pintar el detalle, y `GET /api/reports` (línea 73) para el historial; los adjuntos (screenshots/trazas) se sirven desde `GET /api/reports/:id/assets/*` (línea 374), apuntando a la carpeta hermana `report_1797035945994/assets`.
+
+- **Persistencia** = archivo JSON en disco → la UI la consulta por REST cuando quieres historial/detalle.
+- **Tiempo real** = `io.to('profile:<id>').emit(...)` (línea 65) → la UI se suscribe a esa sala y pinta la consola. El resultado no viaja guardado en el socket: el socket solo retransmite eventos; el reporte vive en disco.
+- **Variante agente**: mismo esquema, con dos saltos extra — la API manda `agent:command runTests`, el agente hace el *spawn* en la workstation y devuelve los eventos como `agent:event`, que la API reemite a la misma sala `profile:<id>`. Para la UI no cambia nada. (En esta corrida no aplica: `workstationId` estaba vacío.)
+
+> **Mieles del caso:** este reporte es además la prueba de que los dos mecanismos de la variante docker conviven en la misma corrida — el login contra `host.docker.internal:8990` demuestra que `RUNLABQA_DOCKER_HOST` **sí** resolvió dónde están los AUT, y el `Executable doesn't exist at …/chromium-1255/` demuestra que el segundo requisito (el navegador) seguía sin cubrirse. Arreglar uno no arregla el otro.
 
 ---
 

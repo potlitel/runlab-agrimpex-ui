@@ -61,3 +61,50 @@ describe('testsApi.run', () => {
     }
   })
 })
+
+describe('notificationsApi', () => {
+  it('consulta las notificaciones del perfil', async () => {
+    const originalGet = api.get
+    const get = vi.fn(async () => ({ notifications: [], unreadCount: 0, total: 0 }))
+    api.get = get as unknown as typeof api.get
+    try {
+      const { notificationsApi } = await import('./api')
+      await notificationsApi.list()
+      expect(get).toHaveBeenCalledWith('/notifications', { params: undefined })
+    } finally {
+      api.get = originalGet
+    }
+  })
+
+  it('marca una notificación con PATCH y codifica el id', async () => {
+    const originalPatch = api.patch
+    const patch = vi.fn(async () => ({ notification: {} }))
+    api.patch = patch as unknown as typeof api.patch
+    try {
+      const { notificationsApi } = await import('./api')
+      await notificationsApi.markRead('id/con espacios')
+      expect(patch).toHaveBeenCalledWith(
+        '/notifications/id%2Fcon%20espacios/read',
+        undefined,
+        { params: undefined }
+      )
+    } finally {
+      api.patch = originalPatch
+    }
+  })
+
+  it('marca todas como leídas con POST', async () => {
+    const originalPost = api.post
+    const post = vi.fn(async () => ({ updated: 2, unreadCount: 0 }))
+    api.post = post as unknown as typeof api.post
+    try {
+      const { notificationsApi } = await import('./api')
+      await notificationsApi.markAllRead()
+      expect(post).toHaveBeenCalledWith('/notifications/read-all', undefined, {
+        params: undefined,
+      })
+    } finally {
+      api.post = originalPost
+    }
+  })
+})

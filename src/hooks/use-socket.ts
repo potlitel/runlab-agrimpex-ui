@@ -18,6 +18,7 @@ import type {
   ExecutionPrepareFailedPayload,
   ExecutionStartedPayload,
   ExecutionWarningPayload,
+  Notification,
   ProfilesStatusPayload,
   ProgressPayload,
   ScheduleLogPayload,
@@ -187,6 +188,10 @@ export function useSocket(profileId?: string | null) {
     return subscribe('system:update', handler)
   }, [])
 
+  const onNotification = useCallback((handler: Handler<Notification>) => {
+    return subscribe('notification:new', handler)
+  }, [])
+
   const onRuntimeAppsStatus = useCallback(
     (handler: Handler<RuntimeAppsStatusPayload>) => {
       return subscribe('runtime:apps-status', handler)
@@ -209,6 +214,7 @@ export function useSocket(profileId?: string | null) {
       onProfileStatus,
       onRuntimeAppsStatus,
       onSystem,
+      onNotification,
       socket: getRawSocket(),
     }),
     [
@@ -224,6 +230,7 @@ export function useSocket(profileId?: string | null) {
       onProfileStatus,
       onRuntimeAppsStatus,
       onSystem,
+      onNotification,
     ]
   )
 }

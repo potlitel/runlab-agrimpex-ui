@@ -41,6 +41,7 @@ import {
 import { Separator } from '@/components/ui/separator'
 import { Switch } from '@/components/ui/switch'
 import type { UseConfigSettingsReturn } from '../use-config-settings'
+import { NotificationsSection } from './notifications-section'
 
 type Props = {
   settings: UseConfigSettingsReturn
@@ -444,6 +445,13 @@ function ConfigForm({
 
           <Separator />
 
+          <NotificationsSection
+            value={form.notifications}
+            onChange={(next) => set('notifications', next)}
+          />
+
+          <Separator />
+
           <div className='space-y-3'>
             <div className='flex items-center justify-between gap-3 rounded-md border p-3'>
               <div>
@@ -736,7 +744,11 @@ function ConfigForm({
               {settings.validating ? 'Validando…' : 'Validar'}
             </Button>
             <Button
-              onClick={() => void settings.save(form)}
+              onClick={() => {
+                void settings.save(form).catch(() => {
+                  // El hook ya informa el error; se evita una promesa sin manejar.
+                })
+              }}
               disabled={settings.saving}
             >
               <Save className='size-4' />{' '}

@@ -27,6 +27,7 @@ const EMPTY: Config = {
   docsPath: '',
   testReportEnabled: false,
   testReportPath: '',
+  notifications: { enabled: false, docs: true, testFailures: true },
 }
 
 export function useConfigSettings() {

@@ -321,3 +321,50 @@ describe('ConfigSection — documentación y reportes Markdown', () => {
     expect(screen.getByText(/1 documento\(s\)/)).toBeTruthy()
   })
 })
+
+describe('ConfigSection — notificaciones', () => {
+  it('guarda el objeto notifications junto con la configuración del proyecto', async () => {
+    const savedRef: { config?: Config } = {}
+    render(
+      <ConfigSection
+        settings={makeSettings({ projectPath: '/proyecto' }, (payload) => {
+          savedRef.config = payload
+        })}
+      />
+    )
+
+    fireEvent.click(
+      screen.getByRole('switch', { name: 'Habilitar notificaciones' })
+    )
+    fireEvent.click(screen.getByRole('switch', { name: 'Documentación nueva' }))
+    fireEvent.click(
+      screen.getByRole('button', { name: /Guardar configuración/ })
+    )
+
+    await vi.waitFor(() => expect(savedRef.config).toBeDefined())
+    expect(savedRef.config?.notifications).toEqual({
+      enabled: true,
+      docs: false,
+      testFailures: true,
+    })
+  })
+
+  it('no bloquea el formulario si el guardado falla', async () => {
+    const settings = makeSettings({ projectPath: '/proyecto' }, vi.fn())
+    settings.save = vi.fn(async () => {
+      throw new Error('API caída')
+    })
+    render(<ConfigSection settings={settings} />)
+
+    fireEvent.click(
+      screen.getByRole('switch', { name: 'Habilitar notificaciones' })
+    )
+    const saveButton = screen.getByRole('button', {
+      name: /Guardar configuración/,
+    })
+    fireEvent.click(saveButton)
+
+    await vi.waitFor(() => expect(settings.save).toHaveBeenCalledTimes(1))
+    expect((saveButton as HTMLButtonElement).disabled).toBe(false)
+  })
+})

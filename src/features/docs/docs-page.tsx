@@ -20,7 +20,6 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
-import { ScrollArea } from '@/components/ui/scroll-area'
 import { Header } from '@/components/layout/header'
 import { HeaderTools } from '@/components/layout/header-tools'
 import { Main } from '@/components/layout/main'
@@ -235,8 +234,8 @@ export function DocsPageView({
         </div>
       </Header>
 
-      <Main>
-        <div className='space-y-4'>
+      <Main className='pb-8'>
+        <div className='space-y-4 pb-8'>
           <div className='flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between'>
             <div className='flex items-center gap-2 text-sm text-muted-foreground'>
               <FolderOpen className='size-4' />
@@ -321,10 +320,10 @@ export function DocsPageView({
               }
             />
           ) : (
-            <Card>
-              <CardContent className='p-4'>
-                <ScrollArea className='max-h-[calc(100svh-14rem)]'>
-                  <ul className='grid gap-3 p-1 sm:grid-cols-2 xl:grid-cols-3'>
+            <Card className='h-auto w-full flex-1 flex-col'>
+              <CardContent className='p-4 pb-8'>
+                <div className='h-auto w-full flex-1 pb-8'>
+                  <ul className='grid gap-3 p-1 pb-8 sm:grid-cols-2 xl:grid-cols-3'>
                     {filtered.map((file) => (
                       <li key={file.relativePath} className='min-w-0'>
                         <button
@@ -367,7 +366,7 @@ export function DocsPageView({
                       </li>
                     ))}
                   </ul>
-                </ScrollArea>
+                </div>
               </CardContent>
             </Card>
           )}

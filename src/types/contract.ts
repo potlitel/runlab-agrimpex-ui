@@ -177,7 +177,52 @@ export interface Config {
   runtimeApps?: RuntimeApp[]
   waitForApps?: boolean
   requireApps?: boolean
+  /** Notificaciones automáticas del perfil. */
+  notifications?: NotificationsConfig
   [key: string]: unknown
+}
+
+export interface NotificationsConfig {
+  /** Habilita las notificaciones automáticas del perfil. */
+  enabled: boolean
+  /** Genera avisos cuando aparece documentación Markdown nueva. */
+  docs: boolean
+  /** Reservado para avisos de fallos de tests. */
+  testFailures: boolean
+}
+
+export type NotificationSeverity = 'info' | 'warning' | 'error'
+
+export interface NotificationData {
+  path?: string
+  name?: string
+  [key: string]: unknown
+}
+
+export interface Notification {
+  id: string
+  type: string
+  severity: NotificationSeverity
+  title: string
+  body?: string
+  read: boolean
+  createdAt: string
+  data?: NotificationData
+}
+
+export interface NotificationsResponse {
+  notifications: Notification[]
+  unreadCount: number
+  total: number
+}
+
+export interface NotificationReadResponse {
+  notification: Notification
+}
+
+export interface NotificationsReadAllResponse {
+  updated: number
+  unreadCount: number
 }
 
 export interface ConfigSaveResponse {

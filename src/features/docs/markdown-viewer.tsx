@@ -1,10 +1,14 @@
 import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import {
+  BookOpen,
+  Calendar,
+  ClipboardCopy,
   Download,
   ExternalLink,
-  ClipboardCopy,
-  BookOpen,
   FileText,
+  Folder,
+  HardDrive,
+  Info,
   Loader2,
   RefreshCw,
   RotateCcw,
@@ -35,6 +39,15 @@ import {
 
 function isExternalHref(href?: string) {
   return !!href && /^https?:/i.test(href)
+}
+
+const METADATA_ICONS: Record<string, typeof FileText> = {
+  Nombre: FileText,
+  Ruta: Folder,
+  'Ruta de documentación': Folder,
+  Tamaño: HardDrive,
+  Modificado: Calendar,
+  Origen: Info,
 }
 
 const SYNTAX_KEYWORDS = [
@@ -169,13 +182,17 @@ const markdownComponents: Components = {
   ol: ({ children }) => <ol>{children}</ol>,
   li: ({ children }) => <li>{children}</li>,
   blockquote: ({ children }) => <blockquote>{children}</blockquote>,
-  table: ({ children }) => <table>{children}</table>,
+  table: ({ children }) => (
+    <div className='markdown-table-scroll rounded-lg'>
+      <table>{children}</table>
+    </div>
+  ),
   thead: ({ children }) => <thead>{children}</thead>,
   tbody: ({ children }) => <tbody>{children}</tbody>,
   tr: ({ children }) => <tr>{children}</tr>,
   th: ({ children }) => <th>{children}</th>,
   td: ({ children }) => <td>{children}</td>,
-  pre: ({ children }) => <pre className='overflow-x-auto'>{children}</pre>,
+  pre: ({ children }) => <pre>{children}</pre>,
   code: ({ className, children }) => {
     const source = childrenToText(children).replace(/\n$/, '')
     const isHighlighted = !!className?.match(/(?:^|\s)language-/)
@@ -446,25 +463,29 @@ export function MarkdownViewer({
         {metaEntries.length > 0 && (
           <>
             <div className='grid grid-cols-2 gap-x-6 gap-y-2 px-6 py-3 text-xs sm:grid-cols-3'>
-              {metaEntries.map((entry) => (
-                <div key={entry.label} className='min-w-0'>
-                  <div className='text-[0.7rem] tracking-wide text-muted-foreground uppercase'>
-                    {entry.label}
+              {metaEntries.map((entry) => {
+                const MetadataIcon = METADATA_ICONS[entry.label] ?? Info
+                return (
+                  <div key={entry.label} className='min-w-0'>
+                    <div className='flex items-center gap-1.5 text-[0.7rem] tracking-wide text-muted-foreground uppercase'>
+                      <MetadataIcon className='size-3.5 shrink-0' />
+                      <span>{entry.label}</span>
+                    </div>
+                    <div
+                      className='truncate font-medium text-foreground/90'
+                      title={entry.value}
+                    >
+                      {entry.value || '—'}
+                    </div>
                   </div>
-                  <div
-                    className='truncate font-medium text-foreground/90'
-                    title={entry.value}
-                  >
-                    {entry.value || '—'}
-                  </div>
-                </div>
-              ))}
+                )
+              })}
             </div>
             <Separator />
           </>
         )}
 
-        <div className='min-h-0 flex-1 overflow-y-auto overscroll-contain'>
+        <div className='markdown-scroll min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain'>
           <div className='px-6 py-5'>
             {loading ? (
               <div className='flex items-center gap-2 py-10 text-sm text-muted-foreground'>
@@ -488,7 +509,7 @@ export function MarkdownViewer({
                 {emptyMessage}
               </p>
             ) : (
-              <div className='markdown-viewer'>
+              <div className='markdown-viewer break-words'>
                 <div className='prose max-w-none prose-slate dark:prose-invert prose-headings:scroll-mt-20 prose-headings:font-semibold prose-headings:tracking-tight prose-headings:text-primary prose-h1:text-2xl prose-h2:text-xl prose-h3:text-lg prose-p:leading-7 prose-a:text-primary prose-a:no-underline prose-blockquote:border-primary prose-blockquote:text-muted-foreground prose-code:before:content-none prose-code:after:content-none prose-pre:rounded-xl prose-pre:border prose-pre:border-slate-800 prose-pre:bg-slate-950 prose-pre:text-slate-50 prose-pre:shadow-inner prose-li:leading-7'>
                   <ReactMarkdown
                     remarkPlugins={[remarkGfm]}
