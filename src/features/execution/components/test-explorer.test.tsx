@@ -8,8 +8,16 @@ import {
   waitFor,
 } from '@testing-library/react'
 import { MotionConfig } from 'motion/react'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { TestExplorer } from './test-explorer'
+
+beforeAll(() => {
+  globalThis.ResizeObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  } as unknown as typeof ResizeObserver
+})
 
 vi.mock('./test-file-dialog', () => ({
   TestFileDialog: ({ file }: { file: string | null }) =>
@@ -249,6 +257,40 @@ describe('TestExplorer', () => {
     fireEvent.click(play)
     expect(onRunTest).toHaveBeenCalledWith('tests/a.spec.ts::uno')
     expect(onToggleTest).not.toHaveBeenCalled()
+  })
+
+  it('el tooltip de descripción tiene header, body acotado y footer de proyecto', async () => {
+    const tooltipTree: TestTree = {
+      ...tree,
+      files: { 'tests/a.spec.ts': ['tests/a.spec.ts::uno'] },
+      descriptions: {
+        'tests/a.spec.ts::uno':
+          'Descripción muy larga '.repeat(30).trim(),
+      },
+      testProjects: { 'tests/a.spec.ts::uno': ['chromium'] },
+    }
+    renderExplorer({ tree: tooltipTree })
+
+    const description = tooltipTree.descriptions?.['tests/a.spec.ts::uno'] as string
+    const trigger = screen.getByText(description)
+    fireEvent.focus(trigger)
+
+    const occurrences = await screen.findAllByText(description)
+    expect(occurrences).toHaveLength(2)
+    const content = occurrences[1].closest('[data-slot="tooltip-content"]')
+    expect(content?.className).toContain('max-w-sm')
+    expect(content?.className).toContain('bg-popover')
+    expect(content?.className).toContain('p-3')
+    // Header con el nombre del test y borde inferior.
+    const headerName = occurrences[1]
+      .closest('[data-slot="tooltip-content"]')
+      ?.querySelector('.border-b')
+    expect(headerName?.textContent).toContain('uno')
+    // Footer con el proyecto y borde superior.
+    const footer = occurrences[1]
+      .closest('[data-slot="tooltip-content"]')
+      ?.querySelector('.border-t')
+    expect(footer?.textContent).toContain('chromium')
   })
 
   it('«Eye» de la fila abre el archivo sin desmarcar el test', () => {

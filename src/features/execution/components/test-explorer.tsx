@@ -13,6 +13,7 @@ import {
   FileCode2,
   FolderOpen,
   Info,
+  Layers,
   LoaderCircle,
   Play,
   RefreshCw,
@@ -33,8 +34,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '@/components/ui/tooltip'
 import { AnimatedNumber } from '@/components/motion/animated-number'
-import { LongText } from '@/components/long-text'
 import { TestFileDialog } from './test-file-dialog'
 
 const INITIAL_VISIBLE = 150
@@ -534,6 +539,8 @@ function CatalogList({
               <div className='ml-4 divide-y border-l border-border/50 pl-2'>
                 {ids.map((id, index) => {
                   const description = descriptions?.[id]?.trim()
+                  const testName = id.split('::').slice(1).join(' › ') || id
+                  const projectsForTest = testProjects?.[id] ?? []
                   return (
                     <div
                       key={id}
@@ -557,9 +564,9 @@ function CatalogList({
                               className='block min-w-0 truncate font-mono text-xs text-muted-foreground'
                               title={id}
                             >
-                              {id.split('::').slice(1).join(' › ') || id}
+                              {testName}
                             </span>
-                            {(testProjects?.[id] ?? []).map((projectName) => (
+                            {projectsForTest.map((projectName) => (
                               <Badge
                                 key={projectName}
                                 variant='outline'
@@ -570,9 +577,43 @@ function CatalogList({
                             ))}
                           </span>
                           {description ? (
-                            <LongText className='mt-0.5 text-xs leading-relaxed text-muted-foreground'>
-                              {description}
-                            </LongText>
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <span
+                                  tabIndex={0}
+                                  className='mt-0.5 block truncate text-xs leading-relaxed text-muted-foreground'
+                                >
+                                  {description}
+                                </span>
+                              </TooltipTrigger>
+                              <TooltipContent
+                                side='top'
+                                align='start'
+                                className='max-w-sm rounded-md bg-popover p-3 text-sm text-popover-foreground shadow-md [&>svg]:fill-popover'
+                              >
+                                <div className='space-y-2'>
+                                  <div className='flex items-center gap-2 border-b pb-2 font-semibold'>
+                                    <FileCode2
+                                      aria-hidden='true'
+                                      className='size-4 shrink-0'
+                                    />
+                                    <span className='break-all'>{testName}</span>
+                                  </div>
+                                  <p className='break-words whitespace-normal'>
+                                    {description}
+                                  </p>
+                                  {projectsForTest.length > 0 && (
+                                    <div className='flex items-center gap-1.5 border-t pt-2 text-xs text-muted-foreground'>
+                                      <Layers
+                                        aria-hidden='true'
+                                        className='size-3.5 shrink-0'
+                                      />
+                                      <span>{projectsForTest.join(', ')}</span>
+                                    </div>
+                                  )}
+                                </div>
+                              </TooltipContent>
+                            </Tooltip>
                           ) : (
                             <span className='mt-0.5 block text-xs text-muted-foreground'>
                               Sin descripción
