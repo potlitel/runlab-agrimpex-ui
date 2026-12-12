@@ -3,6 +3,7 @@ import type { TestTree } from '@/types/contract'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { RunControls } from './run-controls'
+import { buildRunOptions, DEFAULT_RUN_FORM } from './run-form'
 
 beforeAll(() => {
   globalThis.ResizeObserver = class {
@@ -148,6 +149,67 @@ describe('RunControls', () => {
     expect(scope).toContain('Tests seleccionados: 2')
     expect(scope).toContain('Entorno: Por defecto del proyecto')
     expect(scope).toContain('Docker: No')
+  })
+
+  it('agrupa los controles en Básico, Entorno y Apps bajo prueba', () => {
+    renderControls()
+    expect(screen.getByText('Básico')).toBeTruthy()
+    expect(screen.getByText('Entorno')).toBeTruthy()
+    expect(screen.getByText('Apps bajo prueba')).toBeTruthy()
+    // «Básico» visible por defecto: Proyecto/Workers sin plegar.
+    expect(screen.getByLabelText('Proyecto')).toBeTruthy()
+    expect(screen.getByLabelText('Workers')).toBeTruthy()
+    // Footer de acciones fijo (sticky) dentro de la tarjeta.
+    const footer = screen
+      .getByRole('button', { name: 'Ejecutar tests' })
+      .closest('.sticky')
+    expect(footer?.className).toContain('bottom-0')
+    expect(footer?.className).toContain('backdrop-blur')
+    expect(footer?.className).toContain('bg-background/95')
+  })
+
+  it('en modo controlado envía workers y Docker del estado elevado en onRun', () => {
+    const onRun = vi.fn()
+    renderControls({
+      tree: { total: 1, projects: ['chromium'], files: {} },
+      selected: ['tests/a.spec.ts::uno'],
+      onRun,
+      value: { ...DEFAULT_RUN_FORM, workers: '3', useDocker: true },
+      onChange: vi.fn(),
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ejecutar 1 test' }))
+    expect(onRun.mock.calls[0][0]).toMatchObject({
+      testIds: ['tests/a.spec.ts::uno'],
+      project: 'chromium',
+      workers: '3',
+      useDocker: true,
+    })
+  })
+
+  it('buildRunOptions comparte payload entre submit y ejecución unitaria', () => {
+    const options = buildRunOptions({
+      values: {
+        ...DEFAULT_RUN_FORM,
+        workers: ' 2 ',
+        grep: ' @smoke ',
+        useDocker: true,
+        paramsText: 'API_URL=https://example.invalid',
+      },
+      testIds: ['tests/a.spec.ts::uno'],
+      projectValue: 'chromium',
+      resolvedEnvFile: '',
+      resolvedProfileName: '',
+      parseParams: () => ({ API_URL: 'https://example.invalid' }),
+    })
+    expect(options).toMatchObject({
+      testIds: ['tests/a.spec.ts::uno'],
+      project: 'chromium',
+      workers: '2',
+      grep: '@smoke',
+      useDocker: true,
+      params: { API_URL: 'https://example.invalid' },
+    })
   })
 
   it('alterna la pista de selección sin dejar nodos en salida', () => {

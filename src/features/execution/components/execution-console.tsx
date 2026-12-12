@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ComponentType } from 'react'
+import { useEffect, useRef, useState, type ComponentType } from 'react'
 import { Link } from '@tanstack/react-router'
 import type { ReportSummary } from '@/types/contract'
 import {
@@ -7,6 +7,7 @@ import {
   AlertTriangle,
   Ban,
   CheckCircle2,
+  ChevronDown,
   Clock,
   Eraser,
   Loader2,
@@ -20,6 +21,11 @@ import { DURATION, EASE_OUT, fadeUp, staggerContainer } from '@/lib/motion'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from '@/components/ui/collapsible'
 import { AnimatedNumber } from '@/components/motion/animated-number'
 import type { ExecutionLogEntry, ExecutionProgress } from '../use-execution'
 import { ExecutionEmptyState } from './execution-empty-state'
@@ -72,10 +78,12 @@ export function ExecutionConsole({
   const endRef = useRef<HTMLDivElement>(null)
   const percentageControls = useAnimationControls()
   const previousPercentage = useRef(progress.percentage)
+  const [open, setOpen] = useState(true)
 
   useEffect(() => {
+    if (!open) return
     endRef.current?.scrollIntoView({ block: 'end' })
-  }, [logs])
+  }, [logs, open])
 
   useEffect(() => {
     const previous = previousPercentage.current
@@ -92,6 +100,7 @@ export function ExecutionConsole({
 
   return (
     <Card className='flex min-h-0 flex-col'>
+      <Collapsible open={open} onOpenChange={setOpen} className='flex min-h-0 flex-col'>
       <CardHeader className='border-b pb-4'>
         <div className='flex items-center justify-between gap-3'>
           <div>
@@ -133,6 +142,19 @@ export function ExecutionConsole({
                 format={(value) => `${Math.round(value)}%`}
               />
             </m.span>
+            <CollapsibleTrigger asChild>
+              <Button
+                variant='ghost'
+                size='icon'
+                className='size-7'
+                aria-label={open ? 'Minimizar consola' : 'Expandir consola'}
+                title={open ? 'Minimizar consola' : 'Expandir consola'}
+              >
+                <ChevronDown
+                  className={`size-4 transition-transform motion-reduce:transition-none ${open ? '' : '-rotate-90'}`}
+                />
+              </Button>
+            </CollapsibleTrigger>
             {onClear && (
               <Button
                 variant='ghost'
@@ -220,6 +242,7 @@ export function ExecutionConsole({
           </m.div>
         )}
       </CardHeader>
+      <CollapsibleContent>
       <CardContent className='min-h-0 flex-1 p-0'>
         {error && (
           <div className='flex flex-wrap items-center gap-2 border-b border-destructive/30 bg-destructive/5 px-4 py-2 text-xs text-destructive'>
@@ -288,6 +311,8 @@ export function ExecutionConsole({
           )}
         </div>
       </CardContent>
+      </CollapsibleContent>
+      </Collapsible>
     </Card>
   )
 }

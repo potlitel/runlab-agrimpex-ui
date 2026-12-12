@@ -1,12 +1,15 @@
-import type { ComponentType } from 'react'
+import { useState, type ComponentType } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import type { Config, TestTree } from '@/types/contract'
 import {
+  BookOpen,
   Bot,
   Check,
   Container,
   Filter,
   FlaskConical,
+  Folder,
   FolderKanban,
   FolderOpen,
   Layers,
@@ -21,9 +24,17 @@ import {
 import { AnimatePresence, m } from 'motion/react'
 import { collapse, fadeIn, fadeUp, staggerContainer } from '@/lib/motion'
 import { cn } from '@/lib/utils'
+import { testsApi } from '@/lib/api'
+import { MarkdownViewer } from '@/features/docs'
+import { LongText } from '@/components/long-text'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '@/components/ui/tooltip'
 import type { LastRunOptions } from '../use-execution'
 import { ExecutionEmptyState } from './execution-empty-state'
 import { contextFrom, useProjectConfig } from './project-context'
@@ -57,14 +68,27 @@ function mcpBadge(config: Config | undefined) {
       </div>
       {signals.length > 0 && (
         <span
-          className='truncate text-muted-foreground'
+          className='inline-flex flex-wrap items-center gap-1'
           title={signals.join(', ')}
         >
-          Señales:{' '}
-          <span className='font-mono'>
-            {signals.slice(0, 2).join(', ')}
-            {signals.length > 2 ? ` +${signals.length - 2}` : ''}
-          </span>
+          <span className='text-muted-foreground'>Señales:</span>
+          {signals.slice(0, 2).map((signal) => (
+            <Badge
+              key={signal}
+              variant='outline'
+              className='font-mono text-[10px] font-normal'
+            >
+              {signal}
+            </Badge>
+          ))}
+          {signals.length > 2 && (
+            <Badge
+              variant='secondary'
+              className='font-mono text-[10px] font-normal'
+            >
+              +{signals.length - 2}
+            </Badge>
+          )}
         </span>
       )}
     </>
@@ -150,6 +174,37 @@ export function ProjectContextCard({
   const configQuery = useProjectConfig(profileId)
   const config = configQuery.data
   const context = contextFrom(config, lastRunOptions)
+  const [readmeOpen, setReadmeOpen] = useState(false)
+  const readmeQuery = useQuery({
+    queryKey: [
+      'tests',
+      'readme',
+      profileId ?? 'none',
+      context.projectPath || 'none',
+    ],
+    queryFn: () => testsApi.getFile('README.md'),
+    enabled: !compact && context.configured,
+    retry: false,
+    staleTime: 30_000,
+  })
+  const readmeUnavailable =
+    !context.configured || (readmeQuery.isError && !readmeQuery.data)
+  const readmeButton = (
+    <Button
+      size='sm'
+      variant='outline'
+      onClick={() => setReadmeOpen(true)}
+      disabled={
+        readmeUnavailable || readmeQuery.isFetching || !readmeQuery.data
+      }
+      title={
+        readmeQuery.data ? 'Ver el README.md del proyecto' : undefined
+      }
+    >
+      <BookOpen className='size-4' />
+      Ver README
+    </Button>
+  )
 
   if (compact) {
     return (
@@ -353,38 +408,44 @@ export function ProjectContextCard({
                     <Sparkles className='size-3' />
                     Proyecto listo para flujos con Playwright MCP
                   </span>
-                  {context.mcpSignals.length > 0 && (
-                    <span
-                      className='truncate text-muted-foreground'
-                      title={context.mcpSignals.join(', ')}
-                    >
-                      Señales:{' '}
-                      <span className='font-mono'>
-                        {context.mcpSignals.slice(0, 2).join(', ')}
-                        {context.mcpSignals.length > 2
-                          ? ` +${context.mcpSignals.length - 2}`
-                          : ''}
-                      </span>
-                    </span>
-                  )}
                 </div>
               )}
-              <p
-                className='truncate font-mono text-xs text-muted-foreground'
-                title={context.projectPath || undefined}
-              >
-                {context.configured
-                  ? context.projectPath
-                  : 'Configura la ruta del proyecto para habilitar la ejecución y la exploración de archivos.'}
-              </p>
-              <div className='flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground'>
-                <span>
+              {context.configured ? (
+                <div className='flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground'>
+                  <Folder
+                    aria-hidden='true'
+                    className='size-3.5 shrink-0'
+                  />
+                  <LongText className='flex-1 font-mono text-xs text-muted-foreground'>
+                    {context.projectPath}
+                  </LongText>
+                </div>
+              ) : (
+                <p className='text-xs text-muted-foreground'>
+                  Configura la ruta del proyecto para habilitar la ejecución y
+                  la exploración de archivos.
+                </p>
+              )}
+              <div className='flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground'>
+                <span className='inline-flex items-center gap-1.5'>
+                  <Terminal aria-hidden='true' className='size-3.5' />
                   Comando:{' '}
-                  <span className='font-mono'>{context.command || '—'}</span>
+                  <Badge
+                    variant='secondary'
+                    className='font-mono text-[10px] font-normal'
+                  >
+                    {context.command || '—'}
+                  </Badge>
                 </span>
-                <span>
+                <span className='inline-flex items-center gap-1.5'>
+                  <FlaskConical aria-hidden='true' className='size-3.5' />
                   Catálogo:{' '}
-                  <span className='tabular-nums'>{tree?.total ?? 0}</span> tests
+                  <Badge
+                    variant='outline'
+                    className='text-[10px] font-normal tabular-nums'
+                  >
+                    {tree?.total ?? 0} tests
+                  </Badge>
                 </span>
                 {tree?.projects?.length ? (
                   <span>
@@ -398,6 +459,18 @@ export function ProjectContextCard({
             </div>
           </div>
           <div className='flex shrink-0 items-center gap-2'>
+            {readmeUnavailable ? (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <span className='inline-flex'>{readmeButton}</span>
+                </TooltipTrigger>
+                <TooltipContent>
+                  <p>No se encontró README.md</p>
+                </TooltipContent>
+              </Tooltip>
+            ) : (
+              readmeButton
+            )}
             <Button
               size='sm'
               variant='outline'
@@ -415,7 +488,10 @@ export function ProjectContextCard({
             <Button
               size='sm'
               variant='outline'
-              onClick={() => void configQuery.refetch()}
+              onClick={() => {
+                void configQuery.refetch()
+                if (context.configured) void readmeQuery.refetch()
+              }}
               disabled={configQuery.isFetching}
               title='Refrescar configuración del proyecto'
             >
@@ -434,6 +510,18 @@ export function ProjectContextCard({
           Archivos seleccionados: {selectedFiles.join(', ')}
         </span>
       )}
+      <MarkdownViewer
+        open={readmeOpen}
+        onOpenChange={setReadmeOpen}
+        content={readmeQuery.data?.content ?? ''}
+        name='README.md'
+        title='README.md'
+        relativePath='README.md'
+        path={readmeQuery.data?.path}
+        size={readmeQuery.data?.size}
+        mtime={readmeQuery.data?.mtime}
+        loading={readmeQuery.isFetching}
+      />
     </>
   )
 }

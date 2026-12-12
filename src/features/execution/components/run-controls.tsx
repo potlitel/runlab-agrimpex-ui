@@ -17,12 +17,18 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { Separator } from '@/components/ui/separator'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { LearnMore } from '@/components/learn-more'
 import { AnimatedNumber } from '@/components/motion/animated-number'
 import type { RunOptions } from '../use-execution'
+import {
+  buildRunOptions,
+  DEFAULT_RUN_FORM,
+  resolveRunProject,
+  type EnvSource,
+  type RunFormValues,
+} from './run-form'
 
 type RunControlsProps = {
   tree?: TestTree
@@ -35,9 +41,10 @@ type RunControlsProps = {
   parseParams: (text: string) => Record<string, string>
   /** Proyecto sugerido desde el filtro del catálogo; se aplica al seleccionar tests. */
   preferredProject?: string
+  /** Estado controlado del formulario (lo posee TestsPage para el «Play» unitario). */
+  value?: RunFormValues
+  onChange?: (next: RunFormValues) => void
 }
-
-type EnvSource = 'none' | 'file' | 'saved'
 
 export function RunControls({
   tree,
@@ -49,18 +56,39 @@ export function RunControls({
   onAbort,
   parseParams,
   preferredProject,
+  value: controlledValue,
+  onChange,
 }: RunControlsProps) {
   const activeProfileId = useProfileStore((s) => s.activeProfileId)
-  const [grep, setGrep] = useState('')
-  const [workers, setWorkers] = useState('')
-  const [envSource, setEnvSource] = useState<EnvSource>('none')
-  const [envFile, setEnvFile] = useState('')
-  const [profileName, setProfileName] = useState('')
-  const [useDocker, setUseDocker] = useState(false)
-  const [waitForApps, setWaitForApps] = useState(false)
-  const [requireApps, setRequireApps] = useState(false)
-  const [autoStartApps, setAutoStartApps] = useState(false)
-  const [paramsText, setParamsText] = useState('')
+  const [internalValue, setInternalValue] = useState(DEFAULT_RUN_FORM)
+  const values = controlledValue ?? internalValue
+  const update = (patch: Partial<RunFormValues>) => {
+    const next = { ...values, ...patch }
+    setInternalValue(next)
+    onChange?.(next)
+  }
+  const {
+    grep,
+    workers,
+    envSource,
+    envFile,
+    profileName,
+    useDocker,
+    waitForApps,
+    requireApps,
+    autoStartApps,
+    paramsText,
+  } = values
+  const setGrep = (next: string) => update({ grep: next })
+  const setWorkers = (next: string) => update({ workers: next })
+  const setEnvSource = (next: EnvSource) => update({ envSource: next })
+  const setEnvFile = (next: string) => update({ envFile: next })
+  const setProfileName = (next: string) => update({ profileName: next })
+  const setUseDocker = (next: boolean) => update({ useDocker: next })
+  const setWaitForApps = (next: boolean) => update({ waitForApps: next })
+  const setRequireApps = (next: boolean) => update({ requireApps: next })
+  const setAutoStartApps = (next: boolean) => update({ autoStartApps: next })
+  const setParamsText = (next: string) => update({ paramsText: next })
 
   const filesQuery = useQuery({
     queryKey: ['env', activeProfileId, 'files'],
@@ -93,13 +121,7 @@ export function RunControls({
       : ''
 
   const projects = tree?.projects ?? []
-  // Proyecto readonly: se deriva del filtro del catálogo (o del único project disponible).
-  const projectValue =
-    preferredProject && projects.includes(preferredProject)
-      ? preferredProject
-      : projects.length === 1
-        ? projects[0]
-        : ''
+  const projectValue = resolveRunProject(projects, preferredProject)
 
   const environmentLabel =
     envSource === 'file'
@@ -120,20 +142,16 @@ export function RunControls({
   function handleSubmit(event: React.FormEvent) {
     event.preventDefault()
     if (!projectValue) return
-    const params = parseParams(paramsText)
-    onRun({
-      testIds: selected,
-      project: projectValue,
-      grep: grep.trim() || undefined,
-      workers: workers.trim() || undefined,
-      profileName: resolvedProfileName || undefined,
-      envFile: resolvedEnvFile || undefined,
-      useDocker,
-      params: Object.keys(params).length ? params : undefined,
-      waitForApps,
-      requireApps,
-      autoStart: autoStartApps,
-    })
+    onRun(
+      buildRunOptions({
+        values,
+        testIds: selected,
+        projectValue,
+        resolvedEnvFile,
+        resolvedProfileName,
+        parseParams,
+      })
+    )
   }
 
   return (
@@ -146,13 +164,15 @@ export function RunControls({
       </CardHeader>
       <CardContent>
         <form className='space-y-4' onSubmit={handleSubmit}>
+          <section aria-label='Básico' className='space-y-3'>
+            <p className='text-sm font-medium'>Básico</p>
           <div className='grid gap-3 sm:grid-cols-2'>
             <div className='space-y-1.5'>
               <Label htmlFor='run-project'>Proyecto</Label>
               <Input
                 id='run-project'
                 readOnly
-                className='min-h-9 bg-muted/20 font-medium'
+                className='min-h-9 bg-muted/30 font-medium'
                 value={
                   projectValue ||
                   (projects.length > 1
@@ -176,6 +196,7 @@ export function RunControls({
                 onChange={(event) => setWorkers(event.target.value)}
                 placeholder='Auto'
                 inputMode='numeric'
+                className='bg-muted/30'
               />
             </div>
           </div>
@@ -187,10 +208,41 @@ export function RunControls({
               value={grep}
               onChange={(event) => setGrep(event.target.value)}
               placeholder='Ej. @smoke'
-              className='font-mono'
+              className='bg-muted/30 font-mono'
             />
           </div>
 
+          <div className='rounded-md border p-3 text-sm' data-testid='run-scope'>
+            <p className='font-medium'>Alcance de la corrida</p>
+            <dl className='mt-2 grid gap-1 text-xs text-muted-foreground sm:grid-cols-2'>
+              <div>
+                <dt className='inline font-medium text-foreground'>Proyecto(s) especificado(s): </dt>
+                <dd className='inline'>
+                  {projectValue || 'Ninguno; no se ejecuta ningún proyecto'}
+                </dd>
+              </div>
+              <div>
+                <dt className='inline font-medium text-foreground'>No se ejecutan: </dt>
+                <dd className='inline'>{notExecutedLabel}</dd>
+              </div>
+              <div>
+                <dt className='inline font-medium text-foreground'>Tests seleccionados: </dt>
+                <dd className='inline'>{selected.length}</dd>
+              </div>
+              <div>
+                <dt className='inline font-medium text-foreground'>Entorno: </dt>
+                <dd className='inline'>{environmentLabel}</dd>
+              </div>
+              <div>
+                <dt className='inline font-medium text-foreground'>Docker: </dt>
+                <dd className='inline'>{useDocker ? 'Sí' : 'No'}</dd>
+              </div>
+            </dl>
+          </div>
+          </section>
+
+          <section aria-label='Entorno' className='space-y-3'>
+            <p className='text-sm font-medium'>Entorno</p>
           <div className='space-y-3 rounded-md border p-3'>
             <div className='space-y-1.5'>
               <div className='flex items-center gap-2'>
@@ -210,7 +262,7 @@ export function RunControls({
                 value={envSource}
                 onValueChange={(value) => setEnvSource(value as EnvSource)}
               >
-                <SelectTrigger id='run-env-source' className='w-full'>
+                <SelectTrigger id='run-env-source' className='w-full bg-muted/30'>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -233,7 +285,7 @@ export function RunControls({
                     value={resolvedEnvFile || undefined}
                     onValueChange={setEnvFile}
                   >
-                    <SelectTrigger id='run-env-file' className='w-full'>
+                    <SelectTrigger id='run-env-file' className='w-full bg-muted/30'>
                       <SelectValue placeholder='Selecciona un archivo' />
                     </SelectTrigger>
                     <SelectContent>
@@ -260,7 +312,7 @@ export function RunControls({
                     value={resolvedProfileName || undefined}
                     onValueChange={setProfileName}
                   >
-                    <SelectTrigger id='run-profile-name' className='w-full'>
+                    <SelectTrigger id='run-profile-name' className='w-full bg-muted/30'>
                       <SelectValue placeholder='Selecciona un entorno' />
                     </SelectTrigger>
                     <SelectContent>
@@ -305,15 +357,16 @@ export function RunControls({
               value={paramsText}
               onChange={(event) => setParamsText(event.target.value)}
               placeholder={'API_URL=https://…\nUSER=qa'}
-              className='min-h-20 font-mono text-xs'
+              className='min-h-20 bg-muted/30 font-mono text-xs'
             />
             <p className='text-xs text-muted-foreground'>
               Una variable por línea; se envían como `params`.
             </p>
           </div>
+          </section>
 
           <div className='space-y-2 rounded-md border p-3'>
-            <p className='text-sm font-medium'>Aplicaciones bajo prueba</p>
+            <p className='text-sm font-medium'>Apps bajo prueba</p>
             <p className='text-xs text-muted-foreground'>
               Opcional. No confunde apps bajo prueba con proyectos Playwright.
             </p>
@@ -331,36 +384,7 @@ export function RunControls({
             </label>
           </div>
 
-          <div className='rounded-md border p-3 text-sm' data-testid='run-scope'>
-            <p className='font-medium'>Alcance de la corrida</p>
-            <dl className='mt-2 grid gap-1 text-xs text-muted-foreground sm:grid-cols-2'>
-              <div>
-                <dt className='inline font-medium text-foreground'>Proyecto(s) especificado(s): </dt>
-                <dd className='inline'>
-                  {projectValue || 'Ninguno; no se ejecuta ningún proyecto'}
-                </dd>
-              </div>
-              <div>
-                <dt className='inline font-medium text-foreground'>No se ejecutan: </dt>
-                <dd className='inline'>{notExecutedLabel}</dd>
-              </div>
-              <div>
-                <dt className='inline font-medium text-foreground'>Tests seleccionados: </dt>
-                <dd className='inline'>{selected.length}</dd>
-              </div>
-              <div>
-                <dt className='inline font-medium text-foreground'>Entorno: </dt>
-                <dd className='inline'>{environmentLabel}</dd>
-              </div>
-              <div>
-                <dt className='inline font-medium text-foreground'>Docker: </dt>
-                <dd className='inline'>{useDocker ? 'Sí' : 'No'}</dd>
-              </div>
-            </dl>
-          </div>
-
-          <Separator />
-
+          <div className='sticky bottom-0 space-y-2 border-t bg-background/95 py-3 backdrop-blur'>
           <div className='flex items-center gap-2'>
             <Button type='submit' disabled={!projectValue || running}>
               <Play className='size-4' />
@@ -419,6 +443,7 @@ export function RunControls({
               </m.p>
             )}
           </AnimatePresence>
+          </div>
         </form>
       </CardContent>
     </Card>

@@ -14,6 +14,7 @@ import {
   FolderOpen,
   Info,
   LoaderCircle,
+  Play,
   RefreshCw,
   Search,
 } from 'lucide-react'
@@ -33,6 +34,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { AnimatedNumber } from '@/components/motion/animated-number'
+import { LongText } from '@/components/long-text'
 import { TestFileDialog } from './test-file-dialog'
 
 const INITIAL_VISIBLE = 150
@@ -64,6 +66,9 @@ type TestExplorerProps = {
   collecting?: boolean
   projectFilter?: string
   onProjectFilterChange?: (value: string) => void
+  /** Ejecutar solo ese test con la configuración vigente; ausente = sin acción Play. */
+  onRunTest?: (id: string) => void
+  running?: boolean
 }
 
 export function TestExplorer({
@@ -79,6 +84,8 @@ export function TestExplorer({
   collecting = false,
   projectFilter: controlledProjectFilter,
   onProjectFilterChange,
+  onRunTest,
+  running = false,
 }: TestExplorerProps) {
   const [query, setQuery] = useState('')
   const [fileToView, setFileToView] = useState<string | null>(null)
@@ -353,6 +360,8 @@ export function TestExplorer({
                 onToggleTest={onToggleTest}
                 onToggleFile={onToggleFile}
                 onViewFile={setFileToView}
+                onRunTest={onRunTest}
+                running={running}
               />
               {visibleCount > 0 && (
                 <p className='border-t px-4 py-2 text-xs text-muted-foreground'>
@@ -424,7 +433,12 @@ type CatalogListProps = {
   onToggleTest: (id: string) => void
   onToggleFile: (ids: string[], checked: boolean) => void
   onViewFile: (file: string) => void
+  onRunTest?: (id: string) => void
+  running?: boolean
 }
+
+const hoverActionsClass =
+  'flex shrink-0 items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 focus-within:opacity-100'
 
 /**
  * Renderiza el catálogo por lotes: el primer lote aparece de inmediato y los
@@ -439,6 +453,8 @@ function CatalogList({
   onToggleTest,
   onToggleFile,
   onViewFile,
+  onRunTest,
+  running = false,
 }: CatalogListProps) {
   const [limit, setLimit] = useState(INITIAL_VISIBLE)
   const sentinelRef = useRef<HTMLDivElement>(null)
@@ -470,15 +486,15 @@ function CatalogList({
   }, [hasMore, loadMore])
 
   return (
-    <ScrollArea className='h-[420px]'>
+    <ScrollArea className='h-[420px] bg-muted/30'>
       <div className='space-y-3 p-4'>
         {visibleFiles.map(([file, ids]) => {
           const allSelected = ids.every((id) => selectedSet.has(id))
           const someSelected =
             !allSelected && ids.some((id) => selectedSet.has(id))
           return (
-            <div key={file} className='rounded-lg border'>
-              <div className='sticky top-0 z-10 flex items-center gap-2 border-b bg-muted/95 px-3 py-2 backdrop-blur-sm'>
+            <div key={file} className='rounded-lg border bg-card'>
+              <div className='group sticky top-0 z-10 flex items-center gap-2 border-b bg-muted/95 px-3 py-2 backdrop-blur-sm'>
                 <Checkbox
                   checked={
                     allSelected ? true : someSelected ? 'indeterminate' : false
@@ -500,59 +516,100 @@ function CatalogList({
                 <span className='text-xs text-muted-foreground'>
                   {ids.length}
                 </span>
-                <Button
-                  type='button'
-                  size='sm'
-                  variant='ghost'
-                  className='h-7 gap-1 px-2 text-xs'
-                  onClick={() => onViewFile(file)}
-                  aria-label={`Ver contenido de ${file}`}
-                >
-                  <Eye className='size-3.5' />
-                  Ver
-                </Button>
-              </div>
-              <div className='divide-y'>
-                {ids.map((id, index) => (
-                  <label
-                    key={id}
-                    className='test-row flex cursor-pointer items-start gap-2 px-3 py-1.5 hover:bg-muted/30'
-                    style={
-                      {
-                        '--row-index': Math.min(index, 24),
-                      } as React.CSSProperties
-                    }
+                <span className={hoverActionsClass}>
+                  <Button
+                    type='button'
+                    size='sm'
+                    variant='ghost'
+                    className='h-7 gap-1 px-2 text-xs'
+                    onClick={() => onViewFile(file)}
+                    aria-label={`Ver contenido de ${file}`}
+                    title={`Ver contenido de ${file}`}
                   >
-                    <Checkbox
-                      checked={selectedSet.has(id)}
-                      onCheckedChange={() => onToggleTest(id)}
-                      aria-label={`Seleccionar ${id}`}
-                    />
-                    <ChevronRight className='mt-0.5 size-3 shrink-0 text-muted-foreground' />
-                    <div className='min-w-0 flex-1'>
-                      <div className='flex flex-wrap items-center gap-1.5'>
-                        <span
-                          className='block min-w-0 truncate font-mono text-xs text-muted-foreground'
-                          title={id}
-                        >
-                          {id.split('::').slice(1).join(' › ') || id}
+                    <Eye className='size-3.5' />
+                    Ver
+                  </Button>
+                </span>
+              </div>
+              <div className='ml-4 divide-y border-l border-border/50 pl-2'>
+                {ids.map((id, index) => {
+                  const description = descriptions?.[id]?.trim()
+                  return (
+                    <div
+                      key={id}
+                      className='test-row group flex items-start gap-2 px-3 py-1.5 hover:bg-muted/30'
+                      style={
+                        {
+                          '--row-index': Math.min(index, 24),
+                        } as React.CSSProperties
+                      }
+                    >
+                      <label className='flex min-w-0 flex-1 cursor-pointer items-start gap-2'>
+                        <Checkbox
+                          checked={selectedSet.has(id)}
+                          onCheckedChange={() => onToggleTest(id)}
+                          aria-label={`Seleccionar ${id}`}
+                        />
+                        <ChevronRight className='mt-0.5 size-3 shrink-0 text-muted-foreground' />
+                        <span className='min-w-0 flex-1'>
+                          <span className='flex flex-wrap items-center gap-1.5'>
+                            <span
+                              className='block min-w-0 truncate font-mono text-xs text-muted-foreground'
+                              title={id}
+                            >
+                              {id.split('::').slice(1).join(' › ') || id}
+                            </span>
+                            {(testProjects?.[id] ?? []).map((projectName) => (
+                              <Badge
+                                key={projectName}
+                                variant='outline'
+                                className='h-5 px-1.5 text-[10px] font-normal'
+                              >
+                                {projectName}
+                              </Badge>
+                            ))}
+                          </span>
+                          {description ? (
+                            <LongText className='mt-0.5 text-xs leading-relaxed text-muted-foreground'>
+                              {description}
+                            </LongText>
+                          ) : (
+                            <span className='mt-0.5 block text-xs text-muted-foreground'>
+                              Sin descripción
+                            </span>
+                          )}
                         </span>
-                        {(testProjects?.[id] ?? []).map((projectName) => (
-                          <Badge
-                            key={projectName}
-                            variant='outline'
-                            className='h-5 px-1.5 text-[10px] font-normal'
+                      </label>
+                      <span className={hoverActionsClass}>
+                        {onRunTest && (
+                          <Button
+                            type='button'
+                            size='icon'
+                            variant='ghost'
+                            className='size-7'
+                            disabled={running}
+                            onClick={() => onRunTest(id)}
+                            aria-label={`Ejecutar solo ${id}`}
+                            title='Ejecutar solo este test con la configuración vigente'
                           >
-                            {projectName}
-                          </Badge>
-                        ))}
-                      </div>
-                      <p className='mt-0.5 text-xs leading-relaxed break-words whitespace-normal text-muted-foreground'>
-                        {descriptions?.[id]?.trim() || 'Sin descripción'}
-                      </p>
+                            <Play className='size-3.5' />
+                          </Button>
+                        )}
+                        <Button
+                          type='button'
+                          size='icon'
+                          variant='ghost'
+                          className='size-7'
+                          onClick={() => onViewFile(file)}
+                          aria-label={`Ver contenido de ${file}`}
+                          title={`Ver contenido de ${file}`}
+                        >
+                          <Eye className='size-3.5' />
+                        </Button>
+                      </span>
                     </div>
-                  </label>
-                ))}
+                  )
+                })}
               </div>
             </div>
           )

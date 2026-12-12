@@ -226,4 +226,44 @@ describe('TestExplorer', () => {
     expect(screen.getByText('logistic › uno')).toBeTruthy()
     expect(screen.getByText(/1 visibles/)).toBeTruthy()
   })
+
+  it('trunca la descripción a una línea dentro de la guía jerárquica del archivo', () => {
+    renderExplorer()
+    const description = tree.descriptions?.['tests/a.spec.ts::dos'] as string
+    const element = screen.getByText(description)
+    expect(element.className).toContain('truncate')
+    expect(element.closest('.border-l')).toBeTruthy()
+  })
+
+  it('«Play» ejecuta solo ese test sin cambiar la selección y la acción es focable', () => {
+    const onRunTest = vi.fn()
+    const onToggleTest = vi.fn()
+    renderExplorer({ onRunTest, onToggleTest })
+
+    const play = screen.getByRole('button', {
+      name: 'Ejecutar solo tests/a.spec.ts::uno',
+    })
+    expect(play.closest('span')?.className).toContain(
+      'group-focus-within:opacity-100'
+    )
+    fireEvent.click(play)
+    expect(onRunTest).toHaveBeenCalledWith('tests/a.spec.ts::uno')
+    expect(onToggleTest).not.toHaveBeenCalled()
+  })
+
+  it('«Eye» de la fila abre el archivo sin desmarcar el test', () => {
+    const onToggleTest = vi.fn()
+    renderExplorer({ onToggleTest })
+
+    const viewButtons = screen.getAllByRole('button', {
+      name: 'Ver contenido de tests/a.spec.ts',
+    })
+    // 1 en la cabecera del archivo + 1 por cada test (2) del archivo.
+    expect(viewButtons).toHaveLength(3)
+    fireEvent.click(viewButtons[1])
+    expect(screen.getByTestId('file-dialog').textContent).toContain(
+      'tests/a.spec.ts'
+    )
+    expect(onToggleTest).not.toHaveBeenCalled()
+  })
 })
