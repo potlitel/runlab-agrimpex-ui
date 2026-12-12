@@ -146,8 +146,8 @@ export function TestExplorer({
   const selectedSet = useMemo(() => new Set(selected), [selected])
 
   return (
-    <Card className='flex min-h-0 flex-col'>
-      <CardHeader className='gap-3 border-b pb-4'>
+    <Card className='flex h-[min(720px,120dvh)] min-h-0 flex-col overflow-hidden xl:h-full'>
+      <CardHeader className='shrink-0 gap-3 border-b pb-4'>
         <div className='flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between'>
           <div className='min-w-0'>
             <CardTitle className='flex flex-wrap items-center gap-2'>
@@ -277,7 +277,7 @@ export function TestExplorer({
           )}
         </div>
       </CardHeader>
-      <CardContent className='min-h-0 flex-1 p-0'>
+      <CardContent className='flex min-h-0 flex-1 flex-col p-0'>
         <AnimatePresence mode='wait' initial={false}>
           {error ? (
             <m.div
@@ -286,7 +286,7 @@ export function TestExplorer({
               initial='hidden'
               animate='show'
               exit='exit'
-              className='space-y-2 p-6 text-sm'
+              className='min-h-0 flex-1 space-y-2 overflow-y-auto p-6 text-sm'
             >
               <p className='font-medium text-destructive'>
                 No se pudo cargar el catálogo
@@ -307,6 +307,7 @@ export function TestExplorer({
                 initial='hidden'
                 animate='show'
                 exit='exit'
+                className='min-h-0 flex-1 overflow-y-auto'
               >
                 <CatalogLoading
                   collecting={collecting}
@@ -322,7 +323,7 @@ export function TestExplorer({
                 initial='hidden'
                 animate='show'
                 exit='exit'
-                className='space-y-3 p-6 text-sm text-muted-foreground'
+                className='min-h-0 flex-1 space-y-3 overflow-y-auto p-6 text-sm text-muted-foreground'
               >
                 <p>No hay tests para mostrar con el estado actual.</p>
                 <ul className='list-disc space-y-1 ps-5'>
@@ -348,10 +349,11 @@ export function TestExplorer({
               initial='hidden'
               animate='show'
               exit='exit'
+              className='relative flex min-h-0 flex-1 flex-col'
             >
               {loading ? (
                 <div
-                  className='catalog-progress h-0.5 rounded-full bg-muted'
+                  className='catalog-progress relative z-10 h-0.5 shrink-0 rounded-full bg-muted'
                   aria-hidden='true'
                 />
               ) : null}
@@ -369,7 +371,7 @@ export function TestExplorer({
                 running={running}
               />
               {visibleCount > 0 && (
-                <p className='border-t px-4 py-2 text-xs text-muted-foreground'>
+                <p className='absolute inset-x-0 bottom-0 flex h-9 items-center border-t bg-background px-4 text-xs text-muted-foreground'>
                   {visibleCount} tests visibles ·{' '}
                   {Object.keys(tree?.files ?? {}).length} archivos
                   {collecting ? ' · Actualizando…' : ''}
@@ -484,14 +486,19 @@ function CatalogList({
       (entries) => {
         if (entries[0]?.isIntersecting) loadMore()
       },
-      { rootMargin: '200px' }
+      {
+        root: sentinel.closest<HTMLElement>(
+          '[data-slot="scroll-area-viewport"]'
+        ),
+        rootMargin: '200px',
+      }
     )
     observer.observe(sentinel)
     return () => observer.disconnect()
   }, [hasMore, loadMore])
 
   return (
-    <ScrollArea className='h-[420px] bg-muted/30'>
+    <ScrollArea className='absolute! inset-0 bg-muted/30 pb-9 [&>[data-slot=scroll-area-viewport]>div]:block!'>
       <div className='space-y-3 p-4'>
         {visibleFiles.map(([file, ids]) => {
           const allSelected = ids.every((id) => selectedSet.has(id))
