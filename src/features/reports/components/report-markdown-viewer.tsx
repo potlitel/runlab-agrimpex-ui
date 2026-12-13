@@ -4,7 +4,9 @@ import type { MarkdownReportAttachment } from '@/types/contract'
 import { Download } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProfileStore } from '@/stores/profileStore'
+import { reportsApi } from '@/lib/api'
 import { MarkdownViewer } from '@/features/docs'
+import { resolveMarkdownImagePath } from '@/features/docs/markdown-utils'
 import {
   downloadReportMarkdown,
   fetchReportMarkdown,
@@ -66,6 +68,11 @@ export function ReportMarkdownViewer({
       mtime={attachment?.mtime}
       source={attachment?.source ?? undefined}
       origin={attachment?.origin}
+      resolveImageUrl={(src, { documentPath }) => {
+        if (!reportId) return undefined
+        const resolved = resolveMarkdownImagePath(src, documentPath)
+        return resolved ? reportsApi.assetUrl(reportId, resolved) : undefined
+      }}
       loading={contentQuery.isPending || contentQuery.isFetching}
       error={error}
       onRefresh={() => void contentQuery.refetch()}

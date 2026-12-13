@@ -15,7 +15,7 @@ import {
   Settings as SettingsIcon,
 } from 'lucide-react'
 import { useProfileStore } from '@/stores/profileStore'
-import { docsApi } from '@/lib/api'
+import { docsApi, testsApi } from '@/lib/api'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -24,7 +24,11 @@ import { Header } from '@/components/layout/header'
 import { HeaderTools } from '@/components/layout/header-tools'
 import { Main } from '@/components/layout/main'
 import { ProfileHeaderBadge } from '@/components/profile-header-badge'
-import { formatMarkdownBytes, formatMarkdownDate } from './markdown-utils'
+import {
+  formatMarkdownBytes,
+  formatMarkdownDate,
+  resolveMarkdownImagePath,
+} from './markdown-utils'
 import { MarkdownViewer } from './markdown-viewer'
 
 function messageOf(error: unknown, fallback: string) {
@@ -395,6 +399,16 @@ export function DocsPageView({
         source={content?.source ?? source}
         origin={content?.origin}
         docsPath={content?.docsPath ?? docsPath}
+        resolveImageUrl={(src, { documentPath }) => {
+          const effectivePath = [
+            content?.rootRelative ?? docsPath,
+            documentPath,
+          ]
+            .filter(Boolean)
+            .join('/')
+          const resolved = resolveMarkdownImagePath(src, effectivePath)
+          return resolved ? testsApi.assetUrl(resolved) : undefined
+        }}
         loading={contentQuery.isPending || contentQuery.isFetching}
         error={viewerError}
         onRefresh={() => void contentQuery.refetch()}

@@ -22,11 +22,9 @@ import {
   Users,
 } from 'lucide-react'
 import { AnimatePresence, m } from 'motion/react'
+import { testsApi } from '@/lib/api'
 import { collapse, fadeIn, fadeUp, staggerContainer } from '@/lib/motion'
 import { cn } from '@/lib/utils'
-import { testsApi } from '@/lib/api'
-import { MarkdownViewer } from '@/features/docs'
-import { LongText } from '@/components/long-text'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -35,6 +33,9 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '@/components/ui/tooltip'
+import { LongText } from '@/components/long-text'
+import { MarkdownViewer } from '@/features/docs'
+import { resolveMarkdownImagePath } from '@/features/docs/markdown-utils'
 import type { LastRunOptions } from '../use-execution'
 import { ExecutionEmptyState } from './execution-empty-state'
 import { contextFrom, useProjectConfig } from './project-context'
@@ -197,9 +198,7 @@ export function ProjectContextCard({
       disabled={
         readmeUnavailable || readmeQuery.isFetching || !readmeQuery.data
       }
-      title={
-        readmeQuery.data ? 'Ver el README.md del proyecto' : undefined
-      }
+      title={readmeQuery.data ? 'Ver el README.md del proyecto' : undefined}
     >
       <BookOpen className='size-4' />
       Ver README
@@ -412,10 +411,7 @@ export function ProjectContextCard({
               )}
               {context.configured ? (
                 <div className='flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground'>
-                  <Folder
-                    aria-hidden='true'
-                    className='size-3.5 shrink-0'
-                  />
+                  <Folder aria-hidden='true' className='size-3.5 shrink-0' />
                   <LongText className='flex-1 font-mono text-xs text-muted-foreground'>
                     {context.projectPath}
                   </LongText>
@@ -520,6 +516,10 @@ export function ProjectContextCard({
         path={readmeQuery.data?.path}
         size={readmeQuery.data?.size}
         mtime={readmeQuery.data?.mtime}
+        resolveImageUrl={(src, { documentPath }) => {
+          const resolved = resolveMarkdownImagePath(src, documentPath)
+          return resolved ? testsApi.assetUrl(resolved) : undefined
+        }}
         loading={readmeQuery.isFetching}
       />
     </>

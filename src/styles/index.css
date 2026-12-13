@@ -251,9 +251,9 @@
   text-decoration: underline;
 }
 .markdown-viewer .prose blockquote {
-  border-left-color: var(--primary);
+  border-left: 4px solid var(--primary);
   border-radius: 0 0.5rem 0.5rem 0;
-  background-color: var(--muted);
+  background-color: color-mix(in oklab, var(--muted) 50%, transparent);
   color: var(--muted-foreground);
   padding: 0.75rem 1rem;
 }
@@ -309,6 +309,34 @@
 }
 .markdown-viewer .prose tbody tr:nth-child(even) {
   background-color: color-mix(in oklab, var(--muted) 45%, transparent);
+}
+.markdown-table-scroll {
+  overflow-x: auto;
+}
+.markdown-viewer .markdown-table-scroll table {
+  min-width: 40rem;
+}
+.markdown-viewer .mermaid-block {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  background-color: var(--card);
+  border-radius: 0.75rem;
+  padding: 1rem;
+}
+.markdown-viewer .mermaid-block svg {
+  max-width: 100%;
+  height: auto;
+}
+.markdown-viewer .mermaid-block pre {
+  margin: 0;
+}
+/* Si un bloque Mermaid quedara dentro de un <pre>, se neutraliza su estilo. */
+.markdown-viewer .prose pre:has(> .mermaid-block),
+.markdown-viewer .prose pre:has(> [data-mermaid-diagram]) {
+  background-color: transparent;
+  border: none;
+  padding: 0;
+  box-shadow: none;
 }
 .markdown-viewer .hljs-keyword {
   color: #c4b5fd;

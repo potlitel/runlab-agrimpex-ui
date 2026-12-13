@@ -1,4 +1,11 @@
-import { useCallback, useMemo, useState, type ReactNode } from 'react'
+import {
+  Children,
+  isValidElement,
+  useCallback,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react'
 import {
   BookOpen,
   Calendar,
@@ -18,6 +25,7 @@ import ReactMarkdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
+import { useTheme } from '@/context/theme-provider'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -29,6 +37,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Separator } from '@/components/ui/separator'
+import { MermaidDiagram } from './markdown-mermaid'
 import {
   formatMarkdownBytes,
   formatMarkdownDate,
@@ -170,64 +179,108 @@ function childrenToText(children: ReactNode): string {
   return ''
 }
 
-const markdownComponents: Components = {
-  h1: ({ children }) => <h1>{children}</h1>,
-  h2: ({ children }) => <h2>{children}</h2>,
-  h3: ({ children }) => <h3>{children}</h3>,
-  h4: ({ children }) => <h4>{children}</h4>,
-  h5: ({ children }) => <h5>{children}</h5>,
-  h6: ({ children }) => <h6>{children}</h6>,
-  p: ({ children }) => <p>{children}</p>,
-  ul: ({ children }) => <ul>{children}</ul>,
-  ol: ({ children }) => <ol>{children}</ol>,
-  li: ({ children }) => <li>{children}</li>,
-  blockquote: ({ children }) => <blockquote>{children}</blockquote>,
-  table: ({ children }) => (
-    <div className='markdown-table-scroll rounded-lg'>
-      <table>{children}</table>
-    </div>
-  ),
-  thead: ({ children }) => <thead>{children}</thead>,
-  tbody: ({ children }) => <tbody>{children}</tbody>,
-  tr: ({ children }) => <tr>{children}</tr>,
-  th: ({ children }) => <th>{children}</th>,
-  td: ({ children }) => <td>{children}</td>,
-  pre: ({ children }) => <pre>{children}</pre>,
-  code: ({ className, children }) => {
-    const source = childrenToText(children).replace(/\n$/, '')
-    const isHighlighted = !!className?.match(/(?:^|\s)language-/)
-    return (
-      <code className={className}>
-        {isHighlighted ? highlightSyntax(source) : children}
-      </code>
-    )
-  },
-  a: ({ href, children }) => (
-    <a
-      href={href}
-      {...(isExternalHref(href)
-        ? { target: '_blank', rel: 'noreferrer noopener' }
-        : {})}
-    >
-      {children}
-    </a>
-  ),
-  img: ({ src, alt, title }) => (
-    <img
-      src={src}
-      alt={alt ?? ''}
-      title={title}
-      loading='lazy'
-      className='max-w-full'
-    />
-  ),
-  hr: () => <hr />,
-  strong: ({ children }) => <strong>{children}</strong>,
-  em: ({ children }) => <em>{children}</em>,
-  del: ({ children }) => <del>{children}</del>,
-  input: ({ checked, ...props }) => (
-    <input type='checkbox' checked={!!checked} readOnly disabled {...props} />
-  ),
+export type ResolveMarkdownImageUrl = (
+  src: string,
+  context: { documentPath?: string }
+) => string | undefined
+
+type MarkdownComponentsOptions = {
+  theme: 'light' | 'dark'
+  documentPath?: string
+  resolveImageUrl?: ResolveMarkdownImageUrl
+}
+
+function createMarkdownComponents(
+  options: MarkdownComponentsOptions
+): Components {
+  return {
+    h1: ({ children }) => <h1>{children}</h1>,
+    h2: ({ children }) => <h2>{children}</h2>,
+    h3: ({ children }) => <h3>{children}</h3>,
+    h4: ({ children }) => <h4>{children}</h4>,
+    h5: ({ children }) => <h5>{children}</h5>,
+    h6: ({ children }) => <h6>{children}</h6>,
+    p: ({ children }) => <p>{children}</p>,
+    ul: ({ children }) => <ul>{children}</ul>,
+    ol: ({ children }) => <ol>{children}</ol>,
+    li: ({ children }) => <li>{children}</li>,
+    blockquote: ({ children }) => <blockquote>{children}</blockquote>,
+    table: ({ children }) => (
+      <div className='markdown-table-scroll rounded-lg'>
+        <table>{children}</table>
+      </div>
+    ),
+    thead: ({ children }) => <thead>{children}</thead>,
+    tbody: ({ children }) => <tbody>{children}</tbody>,
+    tr: ({ children }) => <tr>{children}</tr>,
+    th: ({ children }) => <th>{children}</th>,
+    td: ({ children }) => <td>{children}</td>,
+    pre: ({ children }) => {
+      // react-markdown pasa el elemento `code` aún sin renderizar: su
+      // className anticipa si el bloque es Mermaid y no debe ir en un <pre>.
+      const parts = Children.toArray(children)
+      const only = parts.length === 1 ? parts[0] : null
+      const className =
+        only && isValidElement(only)
+          ? (only.props as { className?: unknown }).className
+          : undefined
+      if (
+        typeof className === 'string' &&
+        className.match(/(?:^|\s)language-mermaid\b/)
+      )
+        return <>{children}</>
+      return <pre>{children}</pre>
+    },
+    code: ({ className, children }) => {
+      const source = childrenToText(children).replace(/\n$/, '')
+      if (className?.match(/(?:^|\s)language-mermaid\b/))
+        return (
+          <div data-mermaid-diagram=''>
+            <MermaidDiagram source={source} theme={options.theme} />
+          </div>
+        )
+      const isHighlighted = !!className?.match(/(?:^|\s)language-/)
+      return (
+        <code className={className}>
+          {isHighlighted ? highlightSyntax(source) : children}
+        </code>
+      )
+    },
+    a: ({ href, children }) => (
+      <a
+        href={href}
+        {...(isExternalHref(href)
+          ? { target: '_blank', rel: 'noreferrer noopener' }
+          : {})}
+      >
+        {children}
+      </a>
+    ),
+    img: ({ src, alt, title }) => {
+      const rawSrc = typeof src === 'string' ? src : ''
+      const resolvedSrc =
+        options.resolveImageUrl?.(rawSrc, {
+          documentPath: options.documentPath,
+        }) ?? rawSrc
+      return (
+        <img
+          src={resolvedSrc}
+          alt={alt ?? ''}
+          title={title}
+          loading='lazy'
+          decoding='async'
+          className='h-auto max-w-full rounded-lg shadow-md'
+        />
+      )
+    },
+    hr: () => <hr />,
+    strong: ({ children }) => <strong>{children}</strong>,
+    em: ({ children }) => <em>{children}</em>,
+    del: ({ children }) => <del>{children}</del>,
+    input: ({ checked, ...props }) => (
+      <input type='checkbox' checked={!!checked} readOnly disabled {...props} />
+    ),
+  }
 }
 
 export type MarkdownViewerProps = {
@@ -251,6 +304,7 @@ export type MarkdownViewerProps = {
   downloadName?: string
   downloadUrl?: string
   downloadFn?: () => void | Promise<void>
+  resolveImageUrl?: ResolveMarkdownImageUrl
   copyPath?: string
   metadata?: Record<string, string | number | null | undefined>
   actions?: ReactNode
@@ -279,6 +333,7 @@ export function MarkdownViewer({
   downloadName,
   downloadUrl,
   downloadFn,
+  resolveImageUrl,
   copyPath,
   metadata,
   actions,
@@ -293,6 +348,16 @@ export function MarkdownViewer({
   )
   const resolvedTitle = title || name || 'Documento'
   const resolvedPath = relativePath || path || copyPath
+  const { resolvedTheme } = useTheme()
+  const markdownComponents = useMemo(
+    () =>
+      createMarkdownComponents({
+        theme: resolvedTheme,
+        documentPath: resolvedPath,
+        resolveImageUrl,
+      }),
+    [resolvedTheme, resolvedPath, resolveImageUrl]
+  )
 
   const metaEntries = useMemo(() => {
     const entries: Array<{ label: string; value: string }> = []

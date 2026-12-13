@@ -1359,6 +1359,8 @@ La vista **Documentación (`/docs`)** lista recursivamente los archivos `.md` (`
 
 - **Render seguro:** `react-markdown` + `remark-gfm`, sin `dangerouslySetInnerHTML` ni HTML crudo; enlaces/imágenes limitados a `http`, `https`, `mailto` y rutas relativas.
 - **Formato:** encabezados, párrafos, listas, listas de tareas, tablas GFM, blockquotes, código inline/fenced, tachado y separadores con estilo `prose` (claro/oscuro) y scroll horizontal en tablas/código.
+- **Diagramas Mermaid:** los bloques ` ```mermaid ` se renderizan como gráfico SVG con el tema claro/oscuro de la app; la librería se carga de forma diferida (`import()` dinámico, sólo si el documento tiene bloques Mermaid) y, si la definición falla, se muestra el código fuente como *fallback*.
+- **Imágenes relativas:** `![alt](ruta)` se resuelve contra la carpeta del `.md` abierto. En `/docs` y en el README del proyecto vía `GET /api/tests/assets/<ruta-relativa-al-projectPath>` (sólo imágenes `.png/.jpg/.jpeg/.gif/.webp/.avif/.svg`, con contención por `realpath` dentro del `projectPath` del perfil) y en los reportes vía `GET /api/reports/:id/assets/*`; las URL externas o ya absolutas se usan tal cual. Las imágenes cargan con `loading="lazy"`.
 - **Acciones:** copiar contenido raw, copiar ruta, descargar `.md`, recargar y reintentar; metadatos de nombre, ruta relativa, tamaño y fecha.
 - **Descubrimiento:** `docsPath` vacío usa `<projectPath>/docs`; la API sólo lee dentro de `projectPath` (contención por `realpath`, rechazo de traversal/symlinks/NUL) y limita tamaño y cantidad de archivos.
 

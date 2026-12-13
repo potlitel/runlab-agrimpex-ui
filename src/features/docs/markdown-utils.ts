@@ -42,6 +42,66 @@ export function safeMarkdownUrlTransform(url: string): string {
   return trimmed
 }
 
+function decodeSegment(segment: string): string {
+  try {
+    return decodeURIComponent(segment)
+  } catch {
+    return segment
+  }
+}
+
+/**
+ * Resuelve una imagen relativa contra la carpeta del documento abierto.
+ * Devuelve la ruta POSIX resultante (sin `/` inicial) o `null` si la ruta
+ * es absoluta, usa un esquema, es protocol-relative o `..` escapa de la raíz.
+ */
+export function resolveMarkdownImagePath(
+  src: string,
+  documentPath?: string | null
+): string | null {
+  if (typeof src !== 'string') return null
+  const trimmed = src.trim()
+  if (!trimmed || hasControlChars(trimmed)) return null
+  if (
+    trimmed.startsWith('/') ||
+    trimmed.startsWith('\\') ||
+    trimmed.startsWith('//')
+  )
+    return null
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed)) return null
+
+  const stack: string[] = []
+  const docPath = typeof documentPath === 'string' ? documentPath : ''
+  const docSegments = docPath
+    .replace(/\\/g, '/')
+    .split('/')
+    .filter(Boolean)
+    .map(decodeSegment)
+  // La carpeta del documento: todos los segmentos menos el nombre del archivo.
+  for (const segment of docSegments.slice(0, -1)) {
+    if (segment === '.') continue
+    if (segment === '..') {
+      if (!stack.length) return null
+      stack.pop()
+      continue
+    }
+    stack.push(segment)
+  }
+
+  for (const rawSegment of trimmed.replace(/\\/g, '/').split('/')) {
+    const segment = decodeSegment(rawSegment)
+    if (!segment || segment === '.') continue
+    if (segment === '..') {
+      if (!stack.length) return null
+      stack.pop()
+      continue
+    }
+    stack.push(segment)
+  }
+
+  return stack.length ? stack.join('/') : null
+}
+
 export function markdownDownloadName(
   name?: string,
   fallback = 'documento.md'

@@ -177,6 +177,15 @@ export const testsApi = {
   getFile: (name: string) => get<TestFileResponse>('/tests/file', { name }),
   saveFile: (name: string, content: string) =>
     post<{ success: boolean }>('/tests/file', { name, content }),
+  assetUrl: (relPath: string) => {
+    const encodedPath = String(relPath)
+      .replace(/\\/g, '/')
+      .split('/')
+      .filter(Boolean)
+      .map((segment) => encodeURIComponent(segment))
+      .join('/')
+    return `${getApiBaseUrl()}/tests/assets/${encodedPath}`
+  },
 }
 
 // ── Reports ──────────────────────────────────────────────────────────────

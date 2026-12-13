@@ -1,10 +1,31 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { testsApi } from '@/lib/api'
 import {
   markdownDownloadName,
+  resolveMarkdownImagePath,
   safeMarkdownUrlTransform,
 } from './markdown-utils'
 import { MarkdownViewer } from './markdown-viewer'
+
+const mermaidMock = vi.hoisted(() => ({
+  initialize: vi.fn(),
+  render: vi.fn(),
+}))
+const themeMock = vi.hoisted(() => ({
+  current: 'light' as 'light' | 'dark',
+}))
+
+vi.mock('mermaid', () => ({ default: mermaidMock }))
+vi.mock('@/context/theme-provider', () => ({
+  useTheme: () => ({
+    resolvedTheme: themeMock.current,
+    theme: themeMock.current,
+    defaultTheme: 'system' as const,
+    setTheme: vi.fn(),
+    resetTheme: vi.fn(),
+  }),
+}))
 
 function renderViewer(
   overrides: Partial<React.ComponentProps<typeof MarkdownViewer>> = {}
@@ -21,6 +42,13 @@ function renderViewer(
 }
 
 beforeEach(() => {
+  themeMock.current = 'light'
+  mermaidMock.initialize.mockClear()
+  mermaidMock.render.mockReset()
+  mermaidMock.render.mockResolvedValue({
+    svg: '<svg data-testid="mermaid-svg" viewBox="0 0 10 10"></svg>',
+    bindFunctions: () => {},
+  })
   Object.assign(navigator, {
     clipboard: { writeText: vi.fn().mockResolvedValue(undefined) },
   })
@@ -58,6 +86,65 @@ describe('safeMarkdownUrlTransform', () => {
     ]) {
       expect(safeMarkdownUrlTransform(url), url).toBe('')
     }
+  })
+})
+
+describe('resolveMarkdownImagePath', () => {
+  it('resuelve contra la carpeta del documento en los tres orígenes', () => {
+    expect(
+      resolveMarkdownImagePath('evidencia/listado.png', 'docs/guia/uso.md')
+    ).toBe('docs/guia/evidencia/listado.png')
+    expect(
+      resolveMarkdownImagePath(
+        'terminal-inventory-evidence/listado.png',
+        'README.md'
+      )
+    ).toBe('terminal-inventory-evidence/listado.png')
+    expect(
+      resolveMarkdownImagePath('capturas/a.png', 'markdown/informe.md')
+    ).toBe('markdown/capturas/a.png')
+  })
+
+  it('normaliza ./, ../ interno, backslashes y %20', () => {
+    expect(resolveMarkdownImagePath('./a.png', 'docs/guia/uso.md')).toBe(
+      'docs/guia/a.png'
+    )
+    expect(resolveMarkdownImagePath('../img/a.png', 'docs/guia/uso.md')).toBe(
+      'docs/img/a.png'
+    )
+    expect(
+      resolveMarkdownImagePath('evidencia\\listado.png', 'docs/guia/uso.md')
+    ).toBe('docs/guia/evidencia/listado.png')
+    expect(resolveMarkdownImagePath('mi%20foto.png', 'README.md')).toBe(
+      'mi foto.png'
+    )
+  })
+
+  it('rechaza escapes, absolutas y esquemas', () => {
+    for (const [src, doc] of [
+      ['../../../secreto.png', 'docs/guia/uso.md'],
+      ['../secreto.png', 'README.md'],
+      ['/etc/passwd.png', 'README.md'],
+      ['//evil.example.com/a.png', 'README.md'],
+      ['https://example.com/a.png', 'README.md'],
+      ['data:image/png;base64,AAAA', 'README.md'],
+      ['javascript:alert(1)', 'README.md'],
+      ['C:\\secreto.png', 'README.md'],
+      ['', 'README.md'],
+    ] as const) {
+      expect(resolveMarkdownImagePath(src, doc), src).toBeNull()
+    }
+  })
+})
+
+describe('testsApi.assetUrl', () => {
+  it('codifica por segmento sobre la base de la API', () => {
+    expect(testsApi.assetUrl('docs/guia/mi foto.png')).toMatch(
+      /\/tests\/assets\/docs\/guia\/mi%20foto\.png$/
+    )
+    expect(
+      testsApi.assetUrl('terminal-inventory-evidence/listado.png')
+    ).toMatch(/\/tests\/assets\/terminal-inventory-evidence\/listado\.png$/)
   })
 })
 
@@ -196,5 +283,148 @@ describe('MarkdownViewer', () => {
   it('muestra estado de carga', () => {
     renderViewer({ loading: true })
     expect(screen.getByText('Cargando documento…')).toBeTruthy()
+  })
+})
+
+describe('MarkdownViewer: diagramas Mermaid', () => {
+  const mermaidDoc = ['```mermaid', 'flowchart LR', '  A-->B', '```'].join('\n')
+
+  it('renderiza el SVG en lugar del código y no lo envuelve en <pre>', async () => {
+    renderViewer({ content: mermaidDoc })
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector('.mermaid-block svg[data-testid="mermaid-svg"]')
+      ).toBeTruthy()
+    )
+    expect(mermaidMock.initialize).toHaveBeenCalledWith(
+      expect.objectContaining({
+        startOnLoad: false,
+        theme: 'default',
+        securityLevel: 'strict',
+        suppressErrorRendering: true,
+      })
+    )
+    expect(
+      [...document.querySelectorAll('pre code')].some((code) =>
+        code.textContent?.includes('flowchart')
+      )
+    ).toBe(false)
+    expect(document.querySelector('.mermaid-block')?.closest('pre')).toBeNull()
+  })
+
+  it('cae al código fuente cuando el renderizado falla', async () => {
+    mermaidMock.render.mockRejectedValueOnce(new Error('parse error'))
+    renderViewer({ content: mermaidDoc })
+    await vi.waitFor(() =>
+      expect(
+        document
+          .querySelector('.mermaid-block pre code')
+          ?.textContent?.includes('flowchart')
+      ).toBe(true)
+    )
+    expect(document.querySelector('.mermaid-block svg')).toBeNull()
+  })
+
+  it('no intercepta otros lenguajes', async () => {
+    renderViewer({ content: ['```ts', 'const x = 1', '```'].join('\n') })
+    await vi.waitFor(() =>
+      expect(
+        [...document.querySelectorAll('pre code')].some(
+          (code) => code.textContent === 'const x = 1'
+        )
+      ).toBe(true)
+    )
+    expect(mermaidMock.render).not.toHaveBeenCalled()
+    expect(document.querySelector('.mermaid-block')).toBeNull()
+  })
+
+  it('re-renderiza al cambiar al tema oscuro', async () => {
+    const content = mermaidDoc
+    const { rerender } = render(
+      <MarkdownViewer
+        open
+        onOpenChange={() => {}}
+        content={content}
+        name='diagrama.md'
+      />
+    )
+    await vi.waitFor(() =>
+      expect(document.querySelector('.mermaid-block svg')).toBeTruthy()
+    )
+    const rendersAntes = mermaidMock.render.mock.calls.length
+
+    themeMock.current = 'dark'
+    rerender(
+      <MarkdownViewer
+        open
+        onOpenChange={() => {}}
+        content={content}
+        name='diagrama.md'
+      />
+    )
+
+    await vi.waitFor(() =>
+      expect(mermaidMock.render.mock.calls.length).toBeGreaterThan(rendersAntes)
+    )
+    expect(mermaidMock.initialize).toHaveBeenCalledWith(
+      expect.objectContaining({ theme: 'dark' })
+    )
+    await vi.waitFor(() =>
+      expect(document.querySelector('.mermaid-block svg')).toBeTruthy()
+    )
+  })
+})
+
+describe('MarkdownViewer: imágenes resueltas', () => {
+  it('aplica el resolver a las relativas y conserva alt/title y clases', () => {
+    const resolveImageUrl = vi.fn((src: string) =>
+      src === 'evidencia/listado.png'
+        ? 'https://api.test/assets/docs/guia/evidencia/listado.png'
+        : undefined
+    )
+    renderViewer({
+      content: '![Listado](evidencia/listado.png "Captura")',
+      relativePath: 'docs/guia/uso.md',
+      resolveImageUrl,
+    })
+    const img = screen.getByRole('img')
+    expect(img.getAttribute('src')).toBe(
+      'https://api.test/assets/docs/guia/evidencia/listado.png'
+    )
+    expect(img.getAttribute('alt')).toBe('Listado')
+    expect(img.getAttribute('title')).toBe('Captura')
+    expect(img.getAttribute('loading')).toBe('lazy')
+    expect(img.className).toContain('rounded-lg')
+    expect(img.className).toContain('shadow-md')
+    expect(img.className).toContain('max-w-full')
+    expect(img.className).toContain('h-auto')
+    expect(resolveImageUrl).toHaveBeenCalledWith('evidencia/listado.png', {
+      documentPath: 'docs/guia/uso.md',
+    })
+  })
+
+  it('deja intactas las URLs externas si el resolver devuelve undefined', () => {
+    renderViewer({
+      content: '![Foto](https://example.com/a.png)',
+      resolveImageUrl: () => undefined,
+    })
+    expect(screen.getByRole('img').getAttribute('src')).toBe(
+      'https://example.com/a.png'
+    )
+  })
+
+  it('no carga desde el endpoint una ruta que escapa de la raíz', () => {
+    renderViewer({
+      content: '![x](../../secreto.png)',
+      name: 'README.md',
+      relativePath: 'README.md',
+      resolveImageUrl: (src, { documentPath }) => {
+        const resolved = resolveMarkdownImagePath(src, documentPath)
+        return resolved ? testsApi.assetUrl(resolved) : undefined
+      },
+    })
+    const src = screen.getByRole('img').getAttribute('src') ?? ''
+    expect(src).not.toContain('/tests/assets/')
+    expect(src).toBe('../../secreto.png')
   })
 })
